@@ -14,7 +14,7 @@ const BASE =
 
 const SIZES: Record<Size, string> = {
   sm: 'h-10 [@media(pointer:coarse)]:h-11 px-4 text-sm',
-  md: 'min-h-11 px-6 text-[0.9375rem]',
+  md: 'min-h-11 px-6 text-base',
   lg: 'min-h-14 px-6 text-lg',
 };
 

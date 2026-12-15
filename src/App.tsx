@@ -372,7 +372,7 @@ export default function App() {
               <h1
                 id="title"
                 className={`font-display font-extrabold text-ink tracking-[-0.04em] hyphens-auto [overflow-wrap:anywhere] ${
-                  empty ? 'text-[clamp(2.75rem,7vw,5.25rem)] leading-[0.95]' : 'text-3xl sm:text-4xl leading-tight'
+                  empty ? 'text-[clamp(2.75rem,7vw,5.25rem)] leading-[0.95]' : 'text-4xl leading-tight'
                 }`}
               >
                 Ret metadata i din musik.
@@ -438,7 +438,7 @@ export default function App() {
                     ))}
                   </span>
                   <span>
-                    <span id="dropzone-action" className="block font-display text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-ink">
+                    <span id="dropzone-action" className="block font-display text-2xl font-bold tracking-[-0.03em] text-ink">
                       {reading ? readingLabel(reading) : (
                         <>
                           <span className="[@media(pointer:fine)]:hidden">Tryk for at vælge</span>

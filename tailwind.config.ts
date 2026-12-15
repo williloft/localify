@@ -8,9 +8,15 @@ import type { Config } from "tailwindcss";
  *
  * Localify's brand colour is its green. Mint is the tint: the selected track,
  * the record label, text selection. Nothing else is green.
+ *
+ * Text sizes keep to the house scale: 12 (small print, chips, eyebrows), 14,
+ * 16 (text, buttons, links), 18, 20–24 (titles) and 36/60 (section titles,
+ * 36 on a phone). The front page's headline is the one exception.
  */
 const config: Config = {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  // hover: only where something can hover, so a tap on a phone doesn't leave a button lifted.
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     extend: {
       fontFamily: {
@@ -23,7 +29,8 @@ const config: Config = {
         surface: "#ffffff",
         ink: "#171a21",
         "ink-dim": "#5a616c",
-        line: "#dedbd3",
+        // A variable, so "more contrast" in the system can darken every hairline (index.css).
+        line: "rgb(var(--color-line) / <alpha-value>)",
         // Field borders: 3:1 against white, as WCAG asks of control edges.
         outline: "#6d7980",
         brand: "#106c48",

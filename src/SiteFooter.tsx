@@ -51,14 +51,14 @@ export function SiteFooter() {
 
       <div className="page-frame">
         <div className="flex flex-col gap-1 border-t border-line py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
-          <p className="text-[0.8125rem]">
+          <p className="text-xs">
             © {new Date().getFullYear()} Localify · Ikke tilknyttet Spotify. Navne og varemærker tilhører deres ejere.
           </p>
           <a
             href="https://lofty-seven.vercel.app"
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex min-h-11 items-center gap-1 self-start whitespace-nowrap text-[0.8125rem] sm:self-auto"
+            className="group inline-flex min-h-11 items-center gap-1 self-start whitespace-nowrap text-xs sm:self-auto"
           >
             <span>Lavet af</span>
             <span className="font-display text-sm font-bold tracking-[-0.02em] text-ink transition-colors duration-150 [@media(hover:hover)]:group-hover:text-brand">
