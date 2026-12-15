@@ -212,7 +212,7 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
               )}
             </div>
           </div>
-          <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-[-0.03em] leading-tight text-ink line-clamp-2 break-words" dir="auto">
+          <h2 className="mt-2 font-display text-2xl font-bold tracking-[-0.03em] leading-tight text-ink line-clamp-2 break-words" dir="auto">
             {editable.title || 'Uden titel'}
           </h2>
           <p className="mt-1 text-ink-dim truncate-fname" dir="auto">{editable.artist || 'Ukendt kunstner'}</p>

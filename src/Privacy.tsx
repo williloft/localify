@@ -10,7 +10,7 @@ export function Privacy() {
           <p className="eyebrow text-ink-dim">Privatliv</p>
           <h2
             id="privacy-title"
-            className="mt-3 font-display text-3xl sm:text-4xl font-extrabold hyphens-auto [overflow-wrap:anywhere] tracking-[-0.04em] leading-[1.05] text-ink"
+            className="mt-3 font-display text-4xl md:text-6xl font-extrabold hyphens-auto [overflow-wrap:anywhere] tracking-[-0.04em] leading-[1.05] text-ink"
           >
             Dine filer bliver hos dig.
           </h2>

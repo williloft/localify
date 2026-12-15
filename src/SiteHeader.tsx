@@ -47,7 +47,7 @@ export function SiteHeader({ empty, locked, onPick }: { empty: boolean; locked: 
   const activeSection = useActiveSection(NAV_IDS);
   // As Lofty's: white glass with a blur, a hairline under it, 72px tall.
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-md">
+    <header className="site-header sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-md">
       <nav aria-label="Hovedmenu" className="page-frame min-h-[72px] flex flex-wrap items-stretch justify-between gap-x-4">
         <a
           href="/"
@@ -69,7 +69,7 @@ export function SiteHeader({ empty, locked, onPick }: { empty: boolean; locked: 
                 key={link.id}
                 href={`#${link.id}`}
                 aria-current={isActive ? 'location' : undefined}
-                className={`relative min-h-11 items-center whitespace-nowrap px-2.5 sm:px-3 font-display text-[0.9375rem] font-semibold transition-colors ${
+                className={`relative min-h-11 items-center whitespace-nowrap px-2.5 sm:px-3 font-display text-base font-semibold transition-colors ${
                   link.wide ? 'hidden sm:inline-flex' : 'inline-flex'
                 } ${isActive ? 'text-ink' : 'text-ink-dim hover:text-ink'}`}
               >

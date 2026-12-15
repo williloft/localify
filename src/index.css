@@ -64,6 +64,9 @@
  * (.card__in), so it follows the diagonal too.
  */
 :root {
+  /* Hairlines, and the darker edge of a card under the mouse. */
+  --color-line: 222 219 211;
+  --color-line-strong: 189 184 172;
   --cut-size: 28px;
   --cut-round: 6px;
   --cut: polygon(0 0, 100% 0, 100% calc(100% - var(--cut-size)), calc(100% - var(--cut-size)) 100%, 0 100%);
@@ -91,7 +94,7 @@
     position: relative;
     padding: 1px;
     border-radius: 14px;
-    background: #dedbd3;
+    background: rgb(var(--color-line));
     clip-path: var(--cut);
     transition: background-color 0.18s var(--ease-out);
   }
@@ -115,7 +118,7 @@
     }
 
     .lift:hover .card {
-      background: #bdb8ac;
+      background: rgb(var(--color-line-strong));
     }
   }
 
@@ -139,7 +142,8 @@
   .page-frame {
     margin-inline: auto;
     width: 100%;
-    max-width: 1680px;
+    /* As Lofty's: up to 1920px, then centred, so pictures and text don't grow huge on a wide screen. */
+    max-width: 1920px;
     padding-inline: 1rem;
   }
 
@@ -175,6 +179,23 @@
 
   .skip-link:focus {
     top: 12px;
+  }
+}
+
+/* "More contrast" in the system: hairlines and card edges get the field-border grey (3:1 or more). */
+@media (prefers-contrast: more) {
+  :root {
+    --color-line: 109 121 128;
+    --color-line-strong: 61 72 79;
+  }
+}
+
+/* "Reduce transparency" in the system: the header's glass turns solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .site-header {
+    background-color: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

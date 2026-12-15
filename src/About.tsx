@@ -50,7 +50,7 @@ export function About() {
           <p className="eyebrow text-ink-dim">Liner notes</p>
           <h2
             id="about-title"
-            className="mt-3 font-display text-4xl sm:text-5xl font-extrabold hyphens-auto [overflow-wrap:anywhere] tracking-[-0.04em] leading-[1.02] text-ink"
+            className="mt-3 font-display text-4xl md:text-6xl font-extrabold hyphens-auto [overflow-wrap:anywhere] tracking-[-0.04em] leading-[1.02] text-ink"
           >
             Det, der står på bagsiden.
           </h2>
