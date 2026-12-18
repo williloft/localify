@@ -62,7 +62,7 @@ export function SiteFooter() {
           >
             <span>Lavet af</span>
             <span className="font-display text-sm font-bold tracking-[-0.02em] text-ink transition-colors duration-150 [@media(hover:hover)]:group-hover:text-brand">
-              Lofty
+              William Loft
             </span>
             <span className="sr-only">(åbner i ny fane)</span>
             <Icon
