@@ -34,7 +34,8 @@ export function download(blob: Blob, name: string) {
   a.href = url;
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  // Generous: a phone can take a while to start writing a large zip.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** "Song.mp3", then "Song (2).mp3": two tracks with the same title must not overwrite each other in the zip. */

@@ -30,7 +30,7 @@ export const TrackRow = memo(function TrackRow({ file: f, index: i, active, onSe
             type="checkbox"
             checked={marked}
             onChange={() => onMark(f.id)}
-            aria-label={`Markér ${name}`}
+            aria-label={`Marker ${name}`}
             className="h-4 w-4 accent-brand"
           />
         </label>
@@ -79,7 +79,7 @@ export const TrackRow = memo(function TrackRow({ file: f, index: i, active, onSe
   );
 });
 
-/** "Markér alle", checked when all are, half-checked when some are. */
+/** "Marker alle", checked when all are, half-checked when some are. */
 export function MarkAll({ count, total, onChange }: { count: number; total: number; onChange: (all: boolean) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -91,7 +91,7 @@ export function MarkAll({ count, total, onChange }: { count: number; total: numb
         <span className="flex w-8 justify-center">
           <input ref={ref} type="checkbox" checked={count === total} onChange={() => onChange(count !== total)} className="h-4 w-4 accent-brand" />
         </span>
-        <span className="pl-2">{count === total ? 'Fravælg alle' : 'Markér alle'}</span>
+        <span className="pl-2">{count === total ? 'Fravælg alle' : 'Marker alle'}</span>
       </label>
       {count > 0 && <span className="text-xs text-ink-dim tabular-nums">{formatNumber(count)} markeret</span>}
     </div>

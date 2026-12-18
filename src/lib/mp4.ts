@@ -308,7 +308,7 @@ export function writeMp4Tags({ buffer, tags, cover, carried }: Mp4WriteInput): U
   const buf = new Uint8Array(buffer);
 
   const moov = findPath(buf, ['moov']);
-  if (!moov) throw new Error('Ingen moov-boks — filen ligner ikke en MP4.');
+  if (!moov) throw new Error('Ingen moov-boks, så filen ligner ikke en MP4.');
 
   // 1. New ilst: carried items first, then the fields we own.
   const items: Uint8Array[] = carried.map((c) => c.raw);
