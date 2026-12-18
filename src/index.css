@@ -7,8 +7,10 @@
     background-color: #fbfaf7;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
-    /* Room for the sticky header when jumping to an anchor. */
+    /* Room for the sticky header when jumping to an anchor, and for the editor's
+       sticky save bar, so a focused field never lands under either (WCAG 2.4.11). */
     scroll-padding-top: 88px;
+    scroll-padding-bottom: 96px;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -38,6 +40,23 @@
   button {
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  /* A small press on everything clickable, as on Lofty: on a phone it is the only
+     feedback. `scale` composes with the capsule buttons' own lip translate. */
+  button:not(:disabled):active,
+  summary:active,
+  label:has(input[type='checkbox']):active {
+    scale: 0.98;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    button:not(:disabled):active,
+    summary:active,
+    label:has(input[type='checkbox']):active {
+      scale: none;
+      opacity: 0.85;
+    }
   }
 
   h1,

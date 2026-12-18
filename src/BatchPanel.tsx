@@ -20,8 +20,11 @@ export function BatchOverview({ items }: { items: { file: LoadedFile; changes: F
   const [open, setOpen] = useState(false);
   const totals = summarize(items.map((i) => i.changes));
   const shown = items.filter(({ changes: c }) => hasMetadataChanges(c) || c.format || c.lost.length);
+  // Changed files already saved since their last edit, alone or in a zip: the count alone reads as work still to do.
+  const unsaved = items.filter(({ file, changes: c }) => hasMetadataChanges(c) && !file.saved).length;
+  const saveState = !totals.metadata ? '' : unsaved === 0 ? (totals.metadata === 1 ? ', gemt' : ', alle gemt') : unsaved < totals.metadata ? `, ${formatNumber(unsaved)} ikke gemt` : '';
   const parts = [
-    { text: totals.metadata ? `${plural(totals.metadata, 'fil', 'filer')} med ændret metadata` : 'Ingen ændret metadata', danger: false },
+    { text: totals.metadata ? `${plural(totals.metadata, 'fil', 'filer')} med ændret metadata${saveState}` : 'Ingen ændret metadata', danger: false },
     { text: totals.converting ? `${formatNumber(totals.converting)} konverteres til MP3` : '', danger: false },
     // Red, as the editor's own "går tabt" notices.
     { text: totals.losing ? `${formatNumber(totals.losing)} mister felter` : '', danger: true },
@@ -32,7 +35,8 @@ export function BatchOverview({ items }: { items: { file: LoadedFile; changes: F
         {parts.map((p, i) => (
           <span key={p.text}>
             {i > 0 && ' · '}
-            <span className={p.danger ? 'text-danger' : undefined}>{p.text}</span>
+            {/* Each part kept whole: "2" on one line and "mister felter" on the next reads as two things. */}
+            <span className={`whitespace-nowrap ${p.danger ? 'text-danger' : ''}`}>{p.text}</span>
           </span>
         ))}
       </p>

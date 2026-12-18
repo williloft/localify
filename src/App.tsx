@@ -404,8 +404,6 @@ export default function App() {
                 type="button"
                 {...dropHandlers}
                 onClick={pick}
-                aria-labelledby="dropzone-action"
-                aria-describedby="dropzone-hint"
                 className="lift group relative block w-full max-w-[440px] lg:max-w-[520px] mx-auto lg:mx-0 aspect-square"
               >
                 {/* The record peeks out of the sleeve, and slides further out on hover. */}
@@ -426,7 +424,8 @@ export default function App() {
                     dragOver ? 'bg-brand-tint' : 'bg-surface'
                   }`}
                 >
-                  <span className="eyebrow text-ink-dim">Side A</span>
+                  {/* Decoration on the sleeve. Left out of the name, which is the visible call to action and its hint (WCAG 2.5.3). */}
+                  <span aria-hidden="true" className="eyebrow text-ink-dim">Side A</span>
                   {/* An empty track list, waiting for its titles. */}
                   <span aria-hidden="true" className="flex flex-col gap-3.5">
                     {['w-3/4', 'w-1/2', 'w-2/3'].map((w, i) => (
