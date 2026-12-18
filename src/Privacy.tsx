@@ -52,7 +52,7 @@ export function Privacy() {
               rel="noopener noreferrer"
               className="text-brand underline underline-offset-4"
             >
-              Lofty
+              hans portfolio
             </a>
             .
           </p>
