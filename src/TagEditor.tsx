@@ -3,7 +3,7 @@ import type { LoadedFile } from './lib/loaded';
 import type { AudioFormat, CoverArt, EditableTags } from './lib/tags';
 import { mapM4aToId3 } from './lib/tags';
 import { PATTERNS, type NamePattern } from './lib/filename';
-import { changesOf } from './lib/changes';
+import { changesOf, expectedSize } from './lib/changes';
 import { ChangeList } from './Changes';
 import { fieldLabelList, fieldLabels, formatBytes, formatDuration, plural } from './lib/fieldLabels';
 import { Icon } from './Icon';
@@ -110,6 +110,20 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
 
   // Before → after against the original file, following every edit, the format and the name pattern.
   const changes = useMemo(() => changesOf(loaded, pattern), [loaded, pattern]);
+  const size = useMemo(() => expectedSize(loaded), [loaded]);
+
+  // The save button stays in view at the bottom of the screen while the
+  // editor is longer than it. The sentinel sits where the button would rest;
+  // while that spot is below the screen, the bar is stuck and gets its edge.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top > 0));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   // What a conversion would cost, worked out before the user commits to it.
   const wouldDrop = useMemo(() => {
@@ -120,8 +134,14 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
   const setField = (key: keyof EditableTags, value: string) =>
     onChange({ editable: { ...editable, [key]: value } });
 
+  /** Said when the picked or dropped file is not a picture, rather than nothing happening. */
+  const [coverError, setCoverError] = useState('');
   const setCoverFile = async (f: File) => {
-    if (!f.type.startsWith('image/')) return;
+    if (!f.type.startsWith('image/')) {
+      setCoverError(`“${f.name}” er ikke et billede. Vælg en JPEG eller PNG.`);
+      return;
+    }
+    setCoverError('');
     const buf = new Uint8Array(await f.arrayBuffer());
     const next: CoverArt = { mime: f.type, data: buf };
     onChange({ cover: next });
@@ -130,11 +150,12 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
   return (
     <div className="space-y-5">
       {/* Cover and the record's name, the way a sleeve shows them. */}
-      <div className="grid gap-5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-end">
+      <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-4 sm:gap-5 items-start sm:items-end">
         <div>
           <button
             type="button"
-            aria-label={cover ? 'Udskift coverbillede' : 'Vælg coverbillede'}
+            // The visible text starts the name (WCAG 2.5.3); a cover that shows has no text, only the action.
+            aria-label={!cover ? 'Intet cover. Vælg coverbillede' : coverBroken ? `Kan ikke vise billedet, ${cover.mime}. Udskift coverbillede` : 'Udskift coverbillede'}
             onDragOver={(e) => { e.preventDefault(); setCoverDrag(true); }}
             onDragLeave={() => setCoverDrag(false)}
             onDrop={(e) => {
@@ -191,6 +212,7 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
             )}
           </div>
           {coverWarning && <p className="mt-1 w-28 text-xs text-ink-dim">{coverWarning}</p>}
+          <p role="alert" className="w-28 text-xs text-danger break-words empty:hidden">{coverError}</p>
           <input
             ref={coverInputRef}
             type="file"
@@ -201,7 +223,7 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
         </div>
 
         <div className="min-w-0 sm:pb-11">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <p className="eyebrow text-ink-dim">Nummer {String(trackNumber).padStart(2, '0')}</p>
             <div role="status">
               {loaded.saved && (
@@ -378,11 +400,16 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
         {/* What this save changes, against the original file. Nothing is written to show it. */}
         <div className="border-t border-line/80 pt-3">
           <p className="eyebrow text-ink-dim mb-2">Ændringer</p>
-          <ChangeList changes={changes} covers={{ before: read.cover, after: cover }} />
+          <ChangeList changes={changes} covers={{ before: read.cover, after: cover }} size={size} />
         </div>
       </div>
 
-      <div className="space-y-3">
+      {/* Stays at the bottom of the screen while the editor is taller than it, so saving never means scrolling down first. */}
+      <div
+        className={`sticky [@media(max-height:500px)]:static bottom-0 z-10 -mx-5 sm:-mx-7 px-5 sm:px-7 py-3 !mt-2 -mb-3 space-y-3 bg-surface transition-shadow motion-reduce:transition-none ${
+          stuck ? 'shadow-[0_-1px_0_rgb(var(--color-line)),0_-8px_24px_-12px_rgb(23_26_33/0.18)]' : ''
+        }`}
+      >
         <button
           onClick={onSave}
           disabled={busy}
@@ -398,24 +425,25 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
           </span>
         </button>
         {busy && progress !== null && <ProgressBar label="Omkodning til MP3" value={progress} max={1} />}
+      </div>
+      <div ref={sentinelRef} aria-hidden="true" className="h-px !mt-0" />
 
-        {/* Next to the button that caused it, so it lands in view on a phone. */}
-        <div role="alert">
-          {saveNote && (
-            <Notice tone="danger" icon="warning">
-              <p>{saveNote}</p>
-              {onUseM4a && (
-                <button
-                  type="button"
-                  onClick={onUseM4a}
-                  className={buttonClassName('secondary', 'sm', 'mt-3')}
-                >
-                  Skift til M4A
-                </button>
-              )}
-            </Notice>
-          )}
-        </div>
+      {/* Next to the button that caused it, so it lands in view on a phone. */}
+      <div role="alert" className="!mt-3">
+        {saveNote && (
+          <Notice tone="danger" icon="warning">
+            <p>{saveNote}</p>
+            {onUseM4a && (
+              <button
+                type="button"
+                onClick={onUseM4a}
+                className={buttonClassName('secondary', 'sm', 'mt-3')}
+              >
+                Skift til M4A
+              </button>
+            )}
+          </Notice>
+        )}
       </div>
     </div>
   );

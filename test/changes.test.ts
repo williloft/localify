@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'fs';
 import { readFileTags, type AudioFormat, type CoverArt, type EditableTags, type FileTags } from '../src/lib/tags';
-import { cachedChangesOf, changesOf, coverChange, sameCover, summarize, type ChangeInput } from '../src/lib/changes';
+import { cachedChangesOf, changesOf, coverChange, expectedSize, sameCover, summarize, type ChangeInput } from '../src/lib/changes';
 import { applyShared, undoShared } from '../src/lib/shared';
 
 let failures = 0;
@@ -66,6 +66,16 @@ ok(s.metadata === 2 && s.converting === 1 && s.losing >= 1, `efter fælles rette
 const undone = undoShared(after, shared.edit!).files;
 s = summarize(undone.map((f) => changesOf(f, 'title-artist')));
 ok(s.metadata === 0 && s.converting === 1, 'efter fortryd: ingen metadataændring, konverteringen står');
+
+console.log('\n=== forventet størrelse ===');
+const sized = { ...mp3, file: { name: 'Blæsten.mp3', size: 1_000_000 } };
+ok(expectedSize(sized) === null, 'samme cover: ingen størrelse');
+ok(expectedSize(edit(sized, { title: 'x' })) === null, 'kun tekst ændret: ingen størrelse');
+const coverBytes = mp3.read.cover?.data.byteLength ?? 0;
+ok(coverBytes > 0, 'fixturen har et cover');
+ok(expectedSize({ ...sized, cover: null })?.to === 1_000_000 - coverBytes, 'cover fjernet: filen bliver coverets bytes mindre');
+ok(expectedSize({ ...sized, cover: png(new Array(5000).fill(7)) })?.to === 1_000_000 - coverBytes + 5000, 'cover udskiftet: gammelt ud, nyt ind');
+ok(expectedSize({ ...m4a, file: { name: 'Blæsten.m4a', size: 1_000_000 }, cover: null, outputFormat: 'mp3' }) === null, 'konvertering: størrelsen kan ikke siges på forhånd');
 
 console.log('\n=== cache ===');
 const once = cachedChangesOf(mp3, 'title-artist');

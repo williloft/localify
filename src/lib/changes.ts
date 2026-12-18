@@ -85,6 +85,17 @@ export function changesOf(f: ChangeInput, pattern: NamePattern): FileChanges {
   };
 }
 
+/**
+ * Roughly what the saved file weighs, for a cover that changes the size enough
+ * to notice. Only the cover's bytes are counted; the rest of the tag is small.
+ * Null when the audio is re-encoded, since then the size can't be told ahead.
+ */
+export function expectedSize(f: Pick<ChangeInput, 'read' | 'cover' | 'outputFormat'> & { file: { size: number } }): { from: number; to: number } | null {
+  if (f.read.format !== f.outputFormat || sameCover(f.read.cover, f.cover)) return null;
+  const to = f.file.size - (f.read.cover?.data.byteLength ?? 0) + (f.cover?.data.byteLength ?? 0);
+  return { from: f.file.size, to: Math.max(to, 0) };
+}
+
 /** True when the metadata itself changes: a field or the cover. */
 export function hasMetadataChanges(c: FileChanges): boolean {
   return c.fields.length > 0 || c.cover !== null;

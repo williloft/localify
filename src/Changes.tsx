@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CoverArt } from './lib/tags';
 import type { CoverChange, FileChanges } from './lib/changes';
-import { fieldLabels } from './lib/fieldLabels';
+import { fieldLabels, formatBytes } from './lib/fieldLabels';
 
 const COVER_WORDS: Record<CoverChange, string> = {
   added: 'Tilføjet',
@@ -14,6 +14,8 @@ const FORMAT = (f: string) => f.toUpperCase();
 /** A small preview of a cover. The object URL lives exactly as long as the image. */
 function CoverThumb({ cover, label }: { cover: CoverArt; label: string }) {
   const ref = useRef<HTMLImageElement>(null);
+  /** The cover that could not be shown, so a damaged image is an empty square, not the browser's broken icon. */
+  const [broken, setBroken] = useState<CoverArt | null>(null);
   useEffect(() => {
     const u = URL.createObjectURL(new Blob([cover.data as BlobPart], { type: cover.mime }));
     if (ref.current) ref.current.src = u;
@@ -21,7 +23,14 @@ function CoverThumb({ cover, label }: { cover: CoverArt; label: string }) {
   }, [cover]);
   return (
     <span className="inline-block h-8 w-8 shrink-0 overflow-hidden rounded-[4px] bg-sunken ring-1 ring-line">
-      <img ref={ref} alt={label} width={32} height={32} className="h-full w-full object-cover" />
+      <img
+        ref={ref}
+        alt={label}
+        width={32}
+        height={32}
+        onError={() => setBroken(cover)}
+        className={`h-full w-full object-cover ${broken === cover ? 'invisible' : ''}`}
+      />
     </span>
   );
 }
@@ -38,11 +47,14 @@ function Value({ v, empty }: { v: string; empty: string }) {
 export function ChangeList({
   changes,
   covers,
+  size,
   showName = true,
 }: {
   changes: FileChanges;
   /** Before and after, for the previews. Left out in the compact zip overview. */
   covers?: { before: CoverArt | null; after: CoverArt | null };
+  /** The file's size before and, roughly, after, when the cover changes it. */
+  size?: { from: number; to: number } | null;
   showName?: boolean;
 }) {
   const nothing = changes.fields.length === 0 && !changes.cover && !changes.format;
@@ -73,6 +85,18 @@ export function ChangeList({
             {covers?.before && covers.after && changes.cover === 'replaced' && <span aria-hidden="true" className="text-ink-dim font-normal">→</span>}
             {covers?.after && changes.cover !== 'removed' && <CoverThumb cover={covers.after} label="Efter" />}
             {COVER_WORDS[changes.cover]}
+          </dd>
+        </div>
+      )}
+      {/* Only when the rounded sizes differ: a swap for a same-sized picture says nothing new. */}
+      {size && formatBytes(size.from) !== formatBytes(size.to) && (
+        <div className="contents">
+          <dt className="text-ink-dim">Størrelse</dt>
+          <dd className="text-ink tabular-nums">
+            <span className="text-ink-dim">{formatBytes(size.from)}</span>
+            <span aria-hidden="true" className="px-1.5 text-ink-dim">→</span>
+            <span className="sr-only"> bliver </span>
+            <strong className="font-semibold">ca. {formatBytes(size.to)}</strong>
           </dd>
         </div>
       )}
