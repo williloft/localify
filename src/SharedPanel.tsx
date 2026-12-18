@@ -62,7 +62,7 @@ export function SharedPanel({ source, sourceNumber, targetCount, locked, onApply
     <section aria-labelledby="shared-title" className="mt-3 pt-4 border-t border-line">
       <h3 id="shared-title" className="eyebrow text-ink">Fælles rettelse</h3>
       <p className="mt-1 text-sm text-ink-dim">
-        Kopiér fra nummer {number} til de markerede filer. Titel og spornummer kopieres aldrig.
+        Kopier fra nummer {number} til de markerede filer. Titel og spornummer kopieres aldrig.
       </p>
       <fieldset className="mt-2">
         <legend className="sr-only">Felter, der kopieres</legend>
@@ -84,9 +84,9 @@ export function SharedPanel({ source, sourceNumber, targetCount, locked, onApply
       </button>
       <p id="shared-hint" className="mt-2 text-xs text-ink-dim">
         {targetCount === 0
-          ? `Markér mindst én anden fil end nummer ${number}.`
+          ? `Marker mindst en anden fil end nummer ${number}.`
           : usable.length === 0
-            ? 'Vælg mindst ét felt.'
+            ? 'Vælg mindst et felt.'
             : `${sharedFieldList(usable)} sættes på ${plural(targetCount, 'fil', 'filer')}. Intet gemmes, før du downloader.`}
       </p>
     </section>

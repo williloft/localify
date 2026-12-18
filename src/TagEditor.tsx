@@ -3,7 +3,7 @@ import type { LoadedFile } from './lib/loaded';
 import type { AudioFormat, CoverArt, EditableTags } from './lib/tags';
 import { mapM4aToId3 } from './lib/tags';
 import { PATTERNS, type NamePattern } from './lib/filename';
-import { changesOf, expectedSize } from './lib/changes';
+import { changesOf, expectedSize, hasMetadataChanges } from './lib/changes';
 import { ChangeList } from './Changes';
 import { fieldLabelList, fieldLabels, formatBytes, formatDuration, plural } from './lib/fieldLabels';
 import { Icon } from './Icon';
@@ -46,13 +46,21 @@ const BIG_COVER = 2 * 1024 * 1024;
 const SYNC_COVER = 512 * 1024;
 
 /** Laid out like credits: the long fields wide, the numbers narrow. */
-const FIELDS: { key: keyof EditableTags; label: string; placeholder: string; span: string; numeric?: boolean }[] = [
+const FIELDS: {
+  key: keyof EditableTags
+  label: string
+  placeholder: string
+  span: string
+  numeric?: boolean
+  /** A phone's number pad. Not on the track number: "3/12" needs a slash, and the pad has none. */
+  keypad?: boolean
+}[] = [
   { key: 'title', label: 'Titel', placeholder: 'fx Blæsten går frisk', span: 'md:col-span-4' },
   { key: 'track', label: 'Spornummer', placeholder: 'fx 3/12', span: 'md:col-span-2', numeric: true },
   { key: 'artist', label: 'Kunstner', placeholder: 'fx Søren Ødegård', span: 'md:col-span-3' },
   { key: 'albumArtist', label: 'Albumkunstner', placeholder: 'fx Diverse Kunstnere', span: 'md:col-span-3' },
   { key: 'album', label: 'Album', placeholder: 'fx Årstiderne', span: 'md:col-span-4' },
-  { key: 'year', label: 'År', placeholder: 'fx 1998', span: 'md:col-span-2', numeric: true },
+  { key: 'year', label: 'År', placeholder: 'fx 1998', span: 'md:col-span-2', numeric: true, keypad: true },
 ];
 
 function toDataUrl({ mime, data }: CoverArt): string {
@@ -110,6 +118,9 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
 
   // Before → after against the original file, following every edit, the format and the name pattern.
   const changes = useMemo(() => changesOf(loaded, pattern), [loaded, pattern]);
+  // Only kept in view while there is something to save: right after a file is
+  // picked, a phone would otherwise show the button before the fields.
+  const pending = hasMetadataChanges(changes) || changes.format !== null;
   const size = useMemo(() => expectedSize(loaded), [loaded]);
 
   // The save button stays in view at the bottom of the screen while the
@@ -174,7 +185,7 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
             {coverUrl && coverBroken ? (
               <span className="flex flex-col items-center gap-1 px-3 text-center text-ink-dim">
                 <Icon name="warning" className="w-6 h-6" />
-                <span className="text-xs leading-snug">Kan ikke vise billedet</span>
+                <span className="text-xs leading-snug">Kan ikke vise billedet</span>{' '}
                 <span className="text-xs leading-snug break-all">{cover?.mime}</span>
               </span>
             ) : coverUrl ? (
@@ -234,7 +245,7 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
               )}
             </div>
           </div>
-          <h2 className="mt-2 font-display text-2xl font-bold tracking-[-0.03em] leading-tight text-ink line-clamp-2 break-words" dir="auto">
+          <h2 id="editor-heading" tabIndex={-1} className="mt-2 font-display text-2xl font-bold tracking-[-0.03em] leading-tight text-ink line-clamp-2 break-words outline-none" dir="auto">
             {editable.title || 'Uden titel'}
           </h2>
           <p className="mt-1 text-ink-dim truncate-fname" dir="auto">{editable.artist || 'Ukendt kunstner'}</p>
@@ -248,7 +259,7 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-6 gap-x-5 gap-y-4 pt-5 border-t border-line">
-        {FIELDS.map(({ key, label, placeholder, span, numeric }) => {
+        {FIELDS.map(({ key, label, placeholder, span, numeric, keypad }) => {
           const shape = SHAPES[key];
           const odd = !!shape && editable[key].trim() !== '' && !shape.ok.test(editable[key].trim());
           return (
@@ -259,7 +270,7 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
             <input
               id={`field-${key}`}
               type="text"
-              inputMode={numeric ? 'numeric' : undefined}
+              inputMode={keypad ? 'numeric' : undefined}
               autoComplete="off"
               spellCheck={numeric ? false : undefined}
               dir="auto"
@@ -404,9 +415,9 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
         </div>
       </div>
 
-      {/* Stays at the bottom of the screen while the editor is taller than it, so saving never means scrolling down first. */}
+      {/* Once something has changed, it stays at the bottom of the screen while the editor is taller than it, so saving never means scrolling down first. */}
       <div
-        className={`sticky [@media(max-height:500px)]:static bottom-0 z-10 -mx-5 sm:-mx-7 px-5 sm:px-7 py-3 !mt-2 -mb-3 space-y-3 bg-surface transition-shadow motion-reduce:transition-none ${
+        className={`${pending ? 'sticky' : 'static'} [@media(max-height:500px)]:static bottom-0 z-10 -mx-5 sm:-mx-7 px-5 sm:px-7 py-3 !mt-2 -mb-3 space-y-3 bg-surface transition-shadow motion-reduce:transition-none ${
           stuck ? 'shadow-[0_-1px_0_rgb(var(--color-line)),0_-8px_24px_-12px_rgb(23_26_33/0.18)]' : ''
         }`}
       >
@@ -415,13 +426,16 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
           disabled={busy}
           className={buttonClassName('primary', 'lg', 'w-full disabled:translate-y-0')}
         >
-          <Icon name="download" />
+          {/* After a save the button says so, where the eye is: the "Gemt" badge by the title has scrolled away by then. */}
+          <Icon name={loaded.saved && !busy ? 'check_circle' : 'download'} />
           <span className="tabular-nums">
             {busy
               ? progress !== null
                 ? `Koder om… ${Math.round(progress * 100)} %`
                 : 'Skriver…'
-              : 'Gem som ny fil'}
+              : loaded.saved
+                ? 'Gemt som download'
+                : 'Gem som ny fil'}
           </span>
         </button>
         {busy && progress !== null && <ProgressBar label="Omkodning til MP3" value={progress} max={1} />}

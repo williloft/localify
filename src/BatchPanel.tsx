@@ -2,10 +2,18 @@ import { useState } from 'react';
 import type { LoadedFile } from './lib/loaded';
 import { ChangeList } from './Changes';
 import { hasMetadataChanges, summarize, type FileChanges } from './lib/changes';
-import { formatNumber, plural } from './lib/fieldLabels';
+import { fieldLabelList, formatNumber, plural } from './lib/fieldLabels';
 import type { BatchNote } from './lib/batchStatus';
 import { Icon } from './Icon';
 import { Notice } from './Notice';
+
+/** "Kodet af og Sortering: titel", or "felter som …" and the first two. */
+function lostSummary(ids: string[]): string {
+  const labels = [...new Set(fieldLabelList(ids).map((l) => l.replace(/ \(\d+\)$/, '')))];
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} og ${labels[1]}`;
+  return `felter som ${labels[0]} og ${labels[1]}`;
+}
 
 /** Lists in the batch note show this many lines before "+N mere". */
 const NOTE_LINES = 5;
@@ -26,8 +34,9 @@ export function BatchOverview({ items }: { items: { file: LoadedFile; changes: F
   const parts = [
     { text: totals.metadata ? `${plural(totals.metadata, 'fil', 'filer')} med ændret metadata${saveState}` : 'Ingen ændret metadata', danger: false },
     { text: totals.converting ? `${formatNumber(totals.converting)} konverteres til MP3` : '', danger: false },
-    // Red, as the editor's own "går tabt" notices.
-    { text: totals.losing ? `${formatNumber(totals.losing)} mister felter` : '', danger: true },
+    // Red, as the editor's own "går tabt" notices, and naming the fields: "4 mister felter"
+    // alone scares without saying whether it matters.
+    { text: totals.losing ? `${formatNumber(totals.losing)} mister ${lostSummary(items.flatMap((i) => i.changes.lost))}` : '', danger: true },
   ].filter((p) => p.text);
   return (
     <div className="mt-2 text-xs">
@@ -36,7 +45,7 @@ export function BatchOverview({ items }: { items: { file: LoadedFile; changes: F
           <span key={p.text}>
             {i > 0 && ' · '}
             {/* Each part kept whole: "2" on one line and "mister felter" on the next reads as two things. */}
-            <span className={`whitespace-nowrap ${p.danger ? 'text-danger' : ''}`}>{p.text}</span>
+            <span className={p.danger ? 'text-danger' : 'whitespace-nowrap'}>{p.text}</span>
           </span>
         ))}
       </p>

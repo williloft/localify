@@ -35,7 +35,7 @@ export function batchLabel(b: BatchProgress): string {
  * archive is finished in one step that reports nothing before it is done.
  */
 export function batchDetail(b: BatchProgress): string {
-  if (b.packing) return `Alle ${formatNumber(b.total)} filer er skrevet · lægger dem i én ZIP`;
+  if (b.packing) return `Alle ${formatNumber(b.total)} filer er skrevet · lægger dem i en ZIP`;
   const finished = `${formatNumber(b.done)} af ${formatNumber(b.total)} færdige`;
   if (b.fileProgress != null) return `Koder om til MP3 · denne fil ${Math.round(b.fileProgress * 100)} % · ${finished}`;
   return `Skriver metadata · ${finished}`;

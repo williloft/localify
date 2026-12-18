@@ -32,6 +32,7 @@ filen, så lyden forringes ikke.
 - [`music-metadata`](https://github.com/Borewit/music-metadata) læser ID3v1, v2.2, v2.3 og v2.4
 - [`browser-id3-writer`](https://github.com/egoroof/browser-id3-writer) skriver ID3v2.3
 - `src/lib/mp4.ts` — egen MP4-læser og -skriver, se nedenfor
+- `vercel.json` sætter sikkerhedsheadere. CSP'ens `connect-src 'self'` betyder, at browseren selv afviser et kald til en anden server, så "ingen upload" også håndhæves, ikke kun loves. `frame-ancestors` tillader kun Lofty-portfolioen at vise siden i en ramme. Filerne i `/assets/` har hash i navnet og caches i et år.
 
 **MP3.** De to biblioteker dækker hver sin halvdel: det ene kan kun læse, det
 andet kun skrive — og skriveren fjerner det eksisterende tag før den skriver

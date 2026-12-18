@@ -29,6 +29,10 @@ const FAQ: { q: string; a: string }[] = [
     a: 'Spotifys lokale filer tager ikke M4A, så MP3 er valgt på forhånd. MP3 kan afspilles overalt, men lyden kodes om, og det står der, før du gemmer. Vil du beholde lyden præcis som den er, vælger du M4A under “Gem som”.',
   },
   {
+    q: 'Hvordan får jeg filerne ind i Spotify?',
+    a: 'Det kræver Spotify på en computer. Gå til Indstillinger, slå “Vis lokale filer” til, og tryk “Tilføj en kilde” under “Lokale filer”. Vælg den mappe, du gemte filerne i, typisk Overførsler. Sangene ligger så under “Lokale filer” i dit bibliotek med de navne og det cover, du gav dem. Vil du høre dem på telefonen, lægger du dem i en playliste og henter playlisten på telefonen, mens den er på samme wifi som computeren (det kræver Premium).',
+  },
+  {
     q: 'Bliver min originale fil ændret?',
     a: 'Nej. Du får en ny fil som download. Ville den få samme navn som originalen, kommer der “(rettet)” bag på, så intet bliver overskrevet ved et uheld.',
   },
@@ -38,7 +42,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Kan jeg rette flere filer?',
-    a: 'Ja. Læg dem ind på én gang, og ret dem en ad gangen fra listen. Skal flere numre have samme album, albumkunstner, år eller cover, så markér dem og brug “Fælles rettelse” til at kopiere fra den fil, du har åben. Gem dem hver for sig, eller tryk “Download alle som ZIP” og få dem samlet i én zip-fil.',
+    a: 'Ja. Læg dem ind på en gang, og ret dem en ad gangen fra listen. Skal flere numre have samme album, albumkunstner, år eller cover, så marker dem og brug “Fælles rettelse” til at kopiere fra den fil, du har åben. Gem dem hver for sig, eller tryk “Download alle som ZIP” og få dem samlet i en zip-fil.',
   },
 ];
 

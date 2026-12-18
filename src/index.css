@@ -43,17 +43,22 @@
   }
 
   /* A small press on everything clickable, as on Lofty: on a phone it is the only
-     feedback. `scale` composes with the capsule buttons' own lip translate. */
-  button:not(:disabled):active,
-  summary:active,
-  label:has(input[type='checkbox']):active {
+     feedback. `scale` composes with the capsule buttons' own lip translate. Only
+     on things narrow enough that 2% is a pixel or two: on a full-width row or
+     button it moves the edge ~9px under the pointer, and a press that ends off
+     the checkbox or the button is not a click. Those get a dimming instead, and
+     the full-width capsules keep their lip. */
+  button:not(:disabled):not(.w-full):active {
     scale: 0.98;
   }
 
+  summary:active,
+  label:has(input[type='checkbox']):active {
+    opacity: 0.85;
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    button:not(:disabled):active,
-    summary:active,
-    label:has(input[type='checkbox']):active {
+    button:not(:disabled):not(.w-full):active {
       scale: none;
       opacity: 0.85;
     }

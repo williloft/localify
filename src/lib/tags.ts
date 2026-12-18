@@ -98,7 +98,7 @@ export async function readFileTags(buffer: ArrayBuffer): Promise<FileTags> {
 
 async function readKnownFormat(buffer: ArrayBuffer): Promise<FileTags> {
   const format = sniffFormat(buffer);
-  if (!format) throw new ReadError('Ukendt filformat — kun MP3 og M4A understøttes.');
+  if (!format) throw new ReadError('Ukendt filformat. Kun MP3 og M4A understøttes.');
 
   if (format === 'mp3') {
     const r = await readId3(buffer);

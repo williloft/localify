@@ -53,6 +53,8 @@ export default function App() {
   const [shared, setShared] = useState<{ edit: SharedEdit | null; message: string } | null>(null);
   /** Files being read right now, so the page says so instead of looking idle. */
   const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
+  // Said once when reading ends: the status region otherwise just goes quiet.
+  const [readNote, setReadNote] = useState('');
 
   const setPattern = useCallback((next: NamePattern) => {
     setPatternState(next);
@@ -65,6 +67,38 @@ export default function App() {
   }, [pattern]);
 
   const active = files.find((f) => f.id === activeId) ?? null;
+
+  // The control just used can go away under the focus: the drop zone once files are in,
+  // the save button while it is disabled, a row when it is removed. Then focus would land
+  // on the page itself and a keyboard user starts over from the top. Put it somewhere
+  // that makes sense instead: the open file's name, or "Vælg filer" on an empty page.
+  const settled = useRef('');
+  /** Set while something runs; holds what had focus when it started, if anything. */
+  const worked = useRef<{ from: Element | null } | null>(null);
+  useEffect(() => {
+    if (busy || batch) {
+      worked.current ??= { from: document.activeElement };
+      return;
+    }
+    // Only after something happened since the page last settled (a read, a save, a
+    // removal): never on first load, where the page keeps its own start (the skip link).
+    const key = `${files.length}:${activeId}`;
+    const changed = settled.current !== '' && (settled.current !== key || worked.current !== null);
+    const from = worked.current?.from ?? null;
+    settled.current = key;
+    worked.current = null;
+    if (!changed) return;
+    const id = requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      // Back where it was (the save button, once it is enabled again), else somewhere sensible.
+      if (from instanceof HTMLElement && from.isConnected && !from.matches(':disabled') && from !== document.body) {
+        from.focus({ preventScroll: true });
+        return;
+      }
+      document.getElementById(files.length ? 'editor-heading' : 'pick-files')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [busy, batch, files.length, activeId]);
   // What "Download alle som ZIP" would change, per file and in total. Cached per file object.
   const overview = useMemo(() => files.map((f) => ({ file: f, changes: cachedChangesOf(f, pattern) })), [files, pattern]);
 
@@ -107,6 +141,7 @@ export default function App() {
       }
     }
     setReading(null);
+    setReadNote(loaded.length ? `${plural(loaded.length, 'fil', 'filer')} indlæst` : '');
     setBusy(false);
     setFiles((prev) => {
       const seen = new Set(prev.map((p) => p.id));
@@ -375,15 +410,16 @@ export default function App() {
                   empty ? 'text-[clamp(2.75rem,7vw,5.25rem)] leading-[0.95]' : 'text-4xl leading-tight'
                 }`}
               >
-                Ret metadata i din musik.
+                Giv din musik cover og navne.
               </h1>
               <p className={`text-ink-dim ${empty ? 'mt-6 text-lg max-w-[42ch]' : 'max-w-[52ch]'}`}>
-                Titel, kunstner, album og cover i MP3 og M4A. Det hele sker i din browser, og de
-                felter du ikke rører, bliver i filen.
+                Så ligner dine egne musikfiler rigtige sange, fx når du lægger dem i Spotify. Titel,
+                kunstner, album og cover i MP3 og M4A, og det hele sker i din browser.
               </p>
               {empty && (
                 <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
                   <button
+                    id="pick-files"
                     type="button"
                     onClick={pick}
                     className={buttonClassName('primary', 'md')}
@@ -461,7 +497,7 @@ export default function App() {
 
           {/* One calm announcement while files are read, not one per file. */}
           <p role="status" className="sr-only">
-            {reading ? (reading.total === 1 ? 'Læser filen' : `Læser fil ${formatNumber(announced(reading))} af ${formatNumber(reading.total)}`) : ''}
+            {reading ? (reading.total === 1 ? 'Læser filen' : `Læser fil ${formatNumber(announced(reading))} af ${formatNumber(reading.total)}`) : readNote}
           </p>
 
           {/* Kept mounted so screen readers announce the message when it appears. */}
@@ -508,7 +544,7 @@ export default function App() {
                 <ol
                   ref={listRef}
                   onScroll={updateListFade}
-                  className={`max-h-[440px] overflow-y-auto -mx-1 px-1 ${
+                  className={`max-h-[min(440px,45dvh)] overflow-y-auto -mx-1 px-1 ${
                     listFade ? '[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]' : ''
                   }`}
                 >
@@ -595,7 +631,7 @@ export default function App() {
                       )}
                     </div>
                     <p className="mt-2 text-center text-xs text-ink-dim tabular-nums">
-                      {batch ? batchDetail(batch) : `${formatNumber(files.length)} filer i én zip-fil`}
+                      {batch ? batchDetail(batch) : `${formatNumber(files.length)} filer i en zip-fil`}
                     </p>
                     {batch && (
                       <ProgressBar
