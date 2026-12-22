@@ -29,7 +29,8 @@ async function startServer(): Promise<void> {
   if (base) return;
   const port = 5188;
   base = `http://localhost:${port}`;
-  server = spawn('npx', ['vite', '--port', String(port), '--strictPort'], { stdio: 'ignore' });
+  // Vite itself, not npx, which leaves it running when killed. The lock would refuse to start beside `npm run dev`.
+  server = spawn('node_modules/.bin/vite', ['--port', String(port), '--strictPort', '--bypass-lock'], { stdio: 'ignore' });
   for (let i = 0; i < 60; i++) {
     try { if ((await fetch(base)).ok) return; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 500));
@@ -70,6 +71,8 @@ async function inspect(page: Page, where: string, touch: boolean): Promise<void>
       const cs = getComputedStyle(el);
       const rect = el.getBoundingClientRect();
       if (cs.display === 'none' || cs.visibility === 'hidden' || rect.width === 0 || rect.height === 0) continue;
+      // Inside a closed <details>: it still has a box, but nobody sees it.
+      if (!el.checkVisibility()) continue;
       if (el.closest('.sr-only, .skip-link') || el.matches('.sr-only')) continue;
       const vis = visibleRect(el);
       if (!vis) continue; // scrolled out of its own container: reachable by scrolling there
@@ -117,7 +120,8 @@ async function main(): Promise<void> {
   const browser = await chromium.launch();
   try {
     for (const s of SIZES) {
-      const ctx = await browser.newContext({ viewport: { width: s.width, height: s.height }, hasTouch: s.width < 1000 });
+      // Reduced motion, so the page is measured where it lands and not halfway through a smooth scroll.
+      const ctx = await browser.newContext({ viewport: { width: s.width, height: s.height }, hasTouch: s.width < 1000, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       // tsx wraps functions in __name(); the page has no such helper.
       await page.addInitScript('window.__name = (f) => f');
@@ -134,6 +138,7 @@ async function main(): Promise<void> {
         const n = await rows.count();
         if (n > 1) {
           await rows.nth(n - 1).click();
+          await page.waitForTimeout(100);
           await inspect(page, `${s.name} ${d} (sidste fil)`, touch);
         }
       }
