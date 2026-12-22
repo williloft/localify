@@ -6,32 +6,35 @@
  * formats reach that promise very differently, and the difference is worth
  * knowing:
  *
- *  - MP3 goes through browser-id3-writer, which cannot merge into an existing
- *    tag. Every frame has to be translated into the shape that library expects,
- *    and a frame with no faithful translation is reported as unwritable.
- *  - M4A is rebuilt by our own code, so untouched items are carried as raw
- *    bytes. Nothing is translated, so nothing can be lost.
+ *  - MP3: id3.ts copies every frame the editor does not own, byte for byte.
+ *  - M4A: mp4.ts does the same with items, and corrects the audio offsets.
  *
- * That is why `unsupported` is usually empty for M4A and rarely empty for MP3.
+ * Only a change of format translates anything, and what has no counterpart is
+ * shown before saving.
  */
 
 import {
   readTags as readId3,
   writeTags as writeId3,
+  textFrame,
+  languageFrame,
+  customFrame,
+  pictureFrame,
   type EditableTags,
   type CoverArt,
-  type CarriedFrame,
+  type Frame,
 } from './id3';
-import { readMp4Tags, writeMp4Tags, type IlstItem, type Mp4Cover } from './mp4';
+import { imageMime } from './image';
+import { isCompleteMp4, readMp4Tags, writeMp4Tags, type IlstItem, type Mp4Cover } from './mp4';
 import { m4aToMp3, DEFAULT_BITRATE } from './transcode';
 
 export type { EditableTags, CoverArt } from './id3';
 
 export type AudioFormat = 'mp3' | 'm4a';
 
-/** Opaque per-format payload of everything the editor does not show. */
+/** What the editor does not show. An MP3's is copied from the file itself when it is written. */
 export type Carried =
-  | { format: 'mp3'; frames: Awaited<ReturnType<typeof readId3>>['carried'] }
+  | { format: 'mp3' }
   | { format: 'm4a'; items: IlstItem[] };
 
 export interface FileTags {
@@ -65,13 +68,14 @@ export function sniffFormat(buffer: ArrayBuffer): AudioFormat | null {
 
   // MP3: an ID3 tag, or a raw MPEG frame sync.
   if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) return 'mp3';
-  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'mp3';
+  // The two layer bits are 0 in raw AAC, which starts with the same sync but is not an MP3.
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0) return 'mp3';
 
   return null;
 }
 
 export function acceptsFile(name: string): boolean {
-  return /\.(mp3|m4a|m4b|mp4|aac)$/i.test(name);
+  return /\.(mp3|m4a|m4b|mp4)$/i.test(name);
 }
 
 /**
@@ -101,19 +105,22 @@ async function readKnownFormat(buffer: ArrayBuffer): Promise<FileTags> {
   if (!format) throw new ReadError('Ukendt filformat. Kun MP3 og M4A understøttes.');
 
   if (format === 'mp3') {
-    const r = await readId3(buffer);
+    // Rejects damaged files, and knows the duration. The tags are read by our own code.
+    const md = await (await import('music-metadata')).parseBuffer(new Uint8Array(buffer), { mimeType: 'audio/mpeg' });
+    const r = readId3(buffer);
     return {
       format,
       editable: r.editable,
       cover: r.cover,
-      carried: { format: 'mp3', frames: r.carried },
-      carriedNames: r.carried.map((c) => c.id),
+      carried: { format: 'mp3' },
+      carriedNames: r.carriedNames,
       unsupported: r.unsupported,
       sourceVersion: r.sourceVersion,
-      durationSec: r.durationSec,
+      durationSec: md.format.duration ?? null,
     };
   }
 
+  if (!isCompleteMp4(buffer)) throw new ReadError('Filen er ikke hel. Hent eller kopiér den igen, og prøv så.');
   const r = readMp4Tags(buffer);
   // Duration is not in ilst; ask the parser that already knows every container.
   let durationSec: number | null = null;
@@ -153,8 +160,7 @@ export interface WriteOutput {
 
 export function writeFileTags({ buffer, format, editable, cover, carried }: WriteInput): WriteOutput {
   if (format === 'mp3') {
-    if (carried.format !== 'mp3') throw new Error('Formatet og de bevarede felter passer ikke sammen.');
-    return writeId3({ buffer, editable, cover, carried: carried.frames });
+    return writeId3({ buffer, editable, cover });
   }
 
   if (carried.format !== 'm4a') throw new Error('Formatet og de bevarede felter passer ikke sammen.');
@@ -186,37 +192,59 @@ export function writeFileTags({ buffer, format, editable, cover, carried }: Writ
  * cannot survive the crossing, and the UI says which ones before you convert
  * rather than dropping them quietly.
  */
-type FrameMaker = (text: string) => CarriedFrame | null;
+type FrameMaker = (text: string) => Frame;
+
+const asText = (id: string): FrameMaker => (t) => textFrame(id, t);
 
 // Partial: an unknown four-char name has no entry, and the lookup must be
 // allowed to come back undefined.
 const MP4_TO_ID3: Partial<Record<string, FrameMaker>> = {
-  '\u00a9wrt': (t) => ({ id: 'TCOM', writerId: 'TCOM', value: [t] }),
-  '\u00a9gen': (t) => ({ id: 'TCON', writerId: 'TCON', value: [t] }),
-  '\u00a9cmt': (t) => ({ id: 'COMM', writerId: 'COMM', value: { language: 'eng', description: '', text: t } }),
-  '\u00a9lyr': (t) => ({ id: 'USLT', writerId: 'USLT', value: { language: 'eng', description: '', lyrics: t } }),
-  'cprt': (t) => ({ id: 'TCOP', writerId: 'TCOP', value: t }),
-  'disk': (t) => ({ id: 'TPOS', writerId: 'TPOS', value: t }),
-  'tmpo': (t) => {
-    const n = parseInt(t, 10);
-    return Number.isFinite(n) ? { id: 'TBPM', writerId: 'TBPM', value: n } : null;
-  },
+  '\u00a9wrt': asText('TCOM'),
+  '\u00a9gen': asText('TCON'),
+  '\u00a9grp': asText('TIT1'),
+  '\u00a9too': asText('TENC'),
+  '\u00a9cmt': (t) => languageFrame('COMM', t),
+  '\u00a9lyr': (t) => languageFrame('USLT', t),
+  // ID3v1's genre list, which MP4 counts from 1.
+  gnre: (t) => textFrame('TCON', `(${Number(t) - 1})`),
+  cprt: asText('TCOP'),
+  disk: asText('TPOS'),
+  tmpo: asText('TBPM'),
+  cpil: asText('TCMP'),
+  sonm: asText('TSOT'),
+  soar: asText('TSOP'),
+  soal: asText('TSOA'),
+  soaa: asText('TSO2'),
+  soco: asText('TSOC'),
 };
 
+function makerFor(name: string): FrameMaker | undefined {
+  // ReplayGain, MusicBrainz ids and the like are named fields in both formats.
+  const custom = name.startsWith('----') ? name.split(':').slice(2).join(':') : '';
+  return custom ? (t) => customFrame(custom, t) : MP4_TO_ID3[name];
+}
+
 export interface CrossFormatMapping {
-  frames: CarriedFrame[];
+  frames: Frame[];
   /** MP4 fields with no ID3 equivalent — lost if you convert. */
   dropped: string[];
 }
 
 export function mapM4aToId3(items: IlstItem[]): CrossFormatMapping {
-  const frames: CarriedFrame[] = [];
+  const frames: Frame[] = [];
   const dropped: string[] = [];
 
   for (const item of items) {
-    const make = MP4_TO_ID3[item.name];
-    const frame = make && item.text ? make(item.text) : null;
-    if (frame) frames.push(frame);
+    if (item.name === 'covr') {
+      // Past the headers of `covr` and the `data` box in it.
+      const data = item.raw.slice(24);
+      const mime = imageMime(data);
+      if (mime) frames.push(pictureFrame({ mime, data }, 0, `Billede ${frames.length + 1}`));
+      else dropped.push(item.name);
+      continue;
+    }
+    const make = makerFor(item.name);
+    if (make && item.text) frames.push(make(item.text));
     else dropped.push(item.name.replace('\u00a9', '@'));
   }
   return { frames, dropped };
@@ -269,6 +297,6 @@ export async function saveFile(input: ConvertInput): Promise<ConvertOutput> {
     mp3Audio.byteOffset + mp3Audio.byteLength
   ) as ArrayBuffer;
 
-  const { blob, failed } = writeId3({ buffer: audioBuffer, editable, cover, carried: frames });
+  const { blob, failed } = writeId3({ buffer: audioBuffer, editable, cover, extra: frames });
   return { blob, failed, reencoded: true, dropped, extension: '.mp3' };
 }

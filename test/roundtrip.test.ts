@@ -12,10 +12,10 @@ const file = readFileSync('test/fixtures/tagged.mp3');
 const ab = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
 
 console.log('\n--- 1. read ---');
-const read = await readTags(ab);
+const read = readTags(ab);
 console.log('  source version :', read.sourceVersion);
 console.log('  editable       :', JSON.stringify(read.editable));
-console.log('  carried        :', read.carried.map((c) => c.id).join(', '));
+console.log('  carried        :', read.carriedNames.join(', '));
 console.log('  unsupported    :', read.unsupported.join(', ') || '(none)');
 
 ok(read.editable.title === 'Blæsten går frisk', 'title read with æ intact');
@@ -25,13 +25,13 @@ ok(read.editable.albumArtist === 'Diverse Kunstnere', 'album artist read');
 ok(read.editable.year === '1998', 'year read');
 ok(read.editable.track === '3/12', 'track read as "3/12"');
 ok(read.cover !== null && read.cover.data.length === 83, 'cover read (83 bytes)');
-ok(read.unsupported.includes('TENC'), 'TENC reported as unsupported, not silently dropped');
-ok(read.unsupported.includes('TOPE'), 'TOPE reported as unsupported');
+ok(read.unsupported.length === 0, 'every frame can be written back');
+ok(read.carriedNames.includes('TENC') && read.carriedNames.includes('TOPE'), 'TENC and TOPE are listed as preserved');
 
 console.log('\n--- 2. edit title only, write back ---');
 const edited = { ...read.editable, title: 'Blæsten går friskere' };
 const { blob, failed } = writeTags({
-  buffer: ab, editable: edited, cover: read.cover, carried: read.carried,
+  buffer: ab, editable: edited, cover: read.cover,
 });
 console.log('  write failures :', failed.join(', ') || '(none)');
 ok(failed.length === 0, 'every carried frame wrote without error');
@@ -56,6 +56,7 @@ ok(byId('TCOM') === 'Carl Nielsen', 'TCOM composer survived');
 ok(byId('TCON') === 'Folk', 'TCON genre survived');
 ok(byId('TPUB') === 'Some Label', 'TPUB publisher survived');
 ok(String(byId('TBPM')) === '128', 'TBPM survived');
+ok(byId('TENC') !== undefined && byId('TOPE') !== undefined, 'TENC and TOPE survived');
 ok(byId('TPOS') === '1/2', 'TPOS disc number survived');
 ok(byId('TCOP') === '1998 Some Label', 'TCOP copyright survived');
 
@@ -83,12 +84,12 @@ ok(after.format.bitrate === origMd.format.bitrate, 'bitrate unchanged');
 console.log('\n--- 5. file with no tags at all ---');
 const bare = readFileSync('test/fixtures/base.mp3');
 const bareAb = bare.buffer.slice(bare.byteOffset, bare.byteOffset + bare.byteLength) as ArrayBuffer;
-const bareRead = await readTags(bareAb);
+const bareRead = readTags(bareAb);
 ok(bareRead.editable.title === '', 'untagged file reads as empty, no crash');
 const bareOut = writeTags({
   buffer: bareAb,
   editable: { ...bareRead.editable, title: 'Nyt Nummer', artist: 'Måne' },
-  cover: null, carried: bareRead.carried,
+  cover: null,
 });
 const bareAfter = await parseBuffer(new Uint8Array(await bareOut.blob.arrayBuffer()), { mimeType: 'audio/mpeg' });
 ok(bareAfter.common.title === 'Nyt Nummer', 'tag written onto a previously untagged file');

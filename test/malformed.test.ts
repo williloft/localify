@@ -88,7 +88,14 @@ console.log('\n--- covers ---');
   ok(defect.ms < SLOW_MS && !!defect.tags, 'fil med defekt cover kan læses');
   if (defect.tags) {
     const out = await saveSame('bad-cover-defect.mp3', defect.tags);
-    ok(out.failed.includes('Coverbillede'), 'et cover der ikke er et billede meldes som ikke skrevet, i stedet for at forsvinde stille');
+    const kept = await readFileTags(await out.blob.arrayBuffer());
+    ok(new TextDecoder().decode(kept.cover?.data) === 'ikke et billede, bare tekst', 'et defekt cover, man ikke har rørt, bliver i filen');
+    const picked = await saveFile({
+      buffer: load('tagged.mp3'), format: 'mp3', outputFormat: 'mp3', carried: { format: 'mp3' },
+      editable: defect.tags.editable, cover: { mime: 'image/heic', data: new TextEncoder().encode('ikke et billede') },
+    });
+    ok(picked.failed.includes('Coverbillede'), 'et nyt cover, der ikke er et billede, meldes som ikke skrevet');
+    ok((await readFileTags(await picked.blob.arrayBuffer())).cover?.data.length === 83, 'og det gamle cover bliver');
     ok((await parsed(out.blob, 'mp3')).common.title === 'Cover-test', 'resten af filen gemmes alligevel');
   }
 

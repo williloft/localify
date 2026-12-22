@@ -69,7 +69,7 @@ function make(s: Spec): LoadedFile {
     carried:
       format === 'm4a'
         ? { format: 'm4a', items: (s.m4aItems ?? []).map((name) => ({ name, raw: new Uint8Array(), text: 'x' })) }
-        : { format: 'mp3', frames: [] },
+        : { format: 'mp3' },
     carriedNames: s.carried ?? [],
     unsupported: s.unsupported ?? [],
     sourceVersion: s.sourceVersion ?? (format === 'm4a' ? 'MP4 (iTunes-tags)' : 'ID3v2.3'),
