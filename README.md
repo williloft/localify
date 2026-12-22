@@ -1,43 +1,51 @@
 # Localify
 
-Redigér metadata i dine MP3- og M4A-filer, og konvertér M4A til MP3. **Ingen upload, ingen server, ingen konto.**
+Giv dine egne MP3- og M4A-filer cover og navne, så de ligner rigtige sange, fx i Spotify. **Ingen upload, ingen server, ingen konto.**
 
-Alle andre online tag-editors sender dine filer til en fremmed maskine. Den her
-gør ikke — der er ingen backend at sende dem til. Alt sker i din browser.
+**[Prøv den på localify-ten.vercel.app](https://localify-ten.vercel.app/)**
+
+[![Editoren med tre filer åbne: cover, titel, kunstner, album, år og spornummer](docs/editor.png)](https://localify-ten.vercel.app/)
+
+Der er ingen backend at sende filerne til. Alt sker i din browser, og sidens
+Content-Security-Policy forhindrer den i at sende dem andre steder hen.
 
 ## Hvorfor den findes
 
-De fleste tag-editors, både online og lokale, har den samme lydløse fejl: de
-læser de felter de viser, skriver dem tilbage, og **sletter alt det andet**.
-Komponist, kommentarer, ReplayGain, disc-nummer, tekster — væk. Du opdager det
-uger senere.
+En tag-editor kan have en lydløs fejl: Den læser de felter, den viser, skriver
+dem tilbage og sletter alt det andet. Komponist, kommentarer, ReplayGain,
+disc-nummer og tekster er væk, og du opdager det uger senere.
 
-Localify læser hele tag-strukturen, ikke kun de seks felter i formularen, og
-skriver de øvrige frames tilbage uændret. De frames der ikke kan skrives
-tilbage, bliver **vist** før du gemmer i stedet for at forsvinde i stilhed.
+Localify kopierer alt det, du ikke retter, byte for byte. Kan et felt ikke komme
+med, fordi en M4A bliver til en MP3, bliver det **vist**, før du gemmer.
 
-Den rører heller ikke lydstrømmen. Redigering af en titel re-encoder ikke
-filen, så lyden forringes ikke.
+Den rører heller ikke lyden. Retter du en titel, bliver filen ikke kodet om.
 
 ## Sådan virker det
 
-1. Træk dine MP3-filer ind på siden
+1. Træk dine MP3- og M4A-filer ind på siden, eller vælg dem
 2. Redigér titel, kunstner, album, albumkunstner, år og spornummer
 3. Skift eller fjern cover art
-4. Gem — filen downloades med tagget skrevet om
+4. Gem: du får en ny fil, og originalen bliver liggende
+5. Følg trinene på siden for at lægge den i Spotify på telefon eller computer
 
 ## Teknisk
 
 - **Vite + React + TypeScript** — statisk site, ingen serverkode
-- [`music-metadata`](https://github.com/Borewit/music-metadata) læser ID3v1, v2.2, v2.3 og v2.4
-- [`browser-id3-writer`](https://github.com/egoroof/browser-id3-writer) skriver ID3v2.3
+- `src/lib/id3.ts` — egen ID3-læser og -skriver, se nedenfor
 - `src/lib/mp4.ts` — egen MP4-læser og -skriver, se nedenfor
+- [`music-metadata`](https://github.com/Borewit/music-metadata) finder varigheden og afviser beskadigede MP3-filer
+- [`lamejs`](https://github.com/shijinyu/lamejs) koder MP3, og [`fflate`](https://github.com/101arrowz/fflate) pakker zip-filer
 - `vercel.json` sætter sikkerhedsheadere. CSP'ens `connect-src 'self'` betyder, at browseren selv afviser et kald til en anden server, så "ingen upload" også håndhæves, ikke kun loves. `frame-ancestors` tillader kun Lofty-portfolioen at vise siden i en ramme. Filerne i `/assets/` har hash i navnet og caches i et år.
 
-**MP3.** De to biblioteker dækker hver sin halvdel: det ene kan kun læse, det
-andet kun skrive — og skriveren fjerner det eksisterende tag før den skriver
-sit eget. `src/lib/id3.ts` er broen mellem dem, og det er der frames bevares.
-Tekstfelter skrives som UTF-16, så æ, ø og å overlever turen.
+**MP3.** `src/lib/id3.ts` læser ID3v2.2, v2.3 og v2.4 og falder tilbage til APE
+og ID3v1, når der ikke er andre navne i filen. Når den gemmer, kopierer den hver
+frame, du ikke har rettet, byte for byte og beholder taggets version. v2.2 bliver
+til v2.3. Et ID3v1-tag i slutningen af filen følger med rettelserne, så ældre
+afspillere ikke viser det gamle navn.
+
+En tidligere udgave oversatte felterne gennem to biblioteker. Det gjorde AC/DC
+til "DC" og smed felter væk, som skriveren ikke kendte. `test/preserve.test.ts`
+holder øje med, at det ikke sker igen.
 
 **M4A.** Der findes ikke et vedligeholdt browser-bibliotek der kan skrive
 MP4-metadata, så `src/lib/mp4.ts` gør det selv. To detaljer gør det sværere
@@ -50,11 +58,12 @@ skriver dem, så koden sniffer i stedet for at antage.
 Vigtigere: `stco` indeholder **absolutte filoffsets** ind i lyden. Ligger
 `moov` før `mdat` og skifter størrelse, flytter lyden sig — og rettes tabellen
 ikke med, er filen stille ødelagt. Den har stadig rigtig størrelse, gyldige
-bokse og korrekte tags. Den spiller bare ikke. Derfor måler koden hvor `mdat`
-faktisk landede efter ombygningen og retter tabellerne med den reelle forskel.
+bokse og korrekte tags. Den spiller bare ikke. Derfor flytter koden hvert
+offset, der peger forbi `moov`, med præcis så meget, som `moov` er vokset.
 
-Til gengæld er M4A-siden renere på ét punkt: felter der ikke redigeres, bæres
-med som rå bytes. Der oversættes ingenting, så der kan ikke tabes noget.
+Felter, du ikke retter, bæres med som rå bytes. Afkortede filer afvises, når de
+åbnes, og M4A-filer lavet til streaming (fragmenterede) kan ikke gemmes som M4A,
+fordi de har offsets flere steder, end koden retter.
 
 ## Kør lokalt
 
@@ -72,6 +81,8 @@ npm test
 Round-trip-test mod rigtige filer i begge formater: at redigerede felter
 skrives korrekt, at ikke-redigerede felter overlever, at cover art bevares byte
 for byte, at lydstrømmen ikke røres, og at danske tegn ikke bliver til volapyk.
+`preserve.test.ts` bygger sine tags i hånden og læser resultatet uden om appens
+egen kode. Alle testfiler er lavet til formålet, ingen er rigtig musik.
 
 M4A-testene kører mod to filvarianter — én med `mdat` først og én med
 faststart, hvor `moov` ligger først og offsets derfor *skal* rettes. Den
@@ -80,15 +91,16 @@ originalens: er de identiske, er lyden bit for bit urørt.
 
 ## M4A til MP3
 
-Spotifys local files understøtter `.mp3`, `.mp4` og `.m4p` — men ikke M4A. Så
-en pænt tagget M4A er stadig ubrugelig der. Derfor gemmes M4A-filer som MP3 som
-standard, med mulighed for at beholde formatet.
+[Spotifys side om lokale filer](https://support.spotify.com/dk-da/article/local-files/)
+skriver ikke, hvilke filtyper der virker. MP3 er det sikre valg, så M4A-filer
+gemmes som MP3 som standard, med mulighed for at beholde formatet.
 
 Konverteringen kræver ingen ffmpeg og ingen server: browseren har allerede en
 AAC-dekoder — det er den der afspiller enhver `<audio>` — og `decodeAudioData`
 giver adgang til den. Så der mangler kun en MP3-koder, og
-[lamejs](https://github.com/gilesgc/lamejs) fylder omkring 100 KB. Den hentes
+lamejs fylder omkring 100 KB. Den hentes
 først når nogen faktisk konverterer, og kører i en worker så fanen ikke fryser.
+Apple Lossless (ALAC) kan kun Safari afkode.
 
 To ting værd at vide:
 
@@ -97,11 +109,12 @@ første komprimering og lægger sine egne til. UI'et siger det, før man trykker
 
 Og felter der ikke redigeres kan ikke bare bæres med over et formatskifte —
 rå MP4-bytes betyder ingenting i en MP3. De kendte felter oversættes
-(komponist, genre, kommentar, disc, tempo, copyright), og resten vises som tabt
+(komponist, genre, kommentar, disc, tempo, copyright, sortering, ReplayGain
+og andre navngivne felter), og resten vises som tabt
 *inden* man konverterer.
 
-lamejs er LGPL-3.0. Den ligger i sin egen chunk og linkes ikke ind i resten af
-koden.
+lamejs er LGPL-3.0. Den ligger i sin egen chunk, og licensteksten følger med
+siden i `public/licenses/`.
 
 ## Download alle som ZIP
 
@@ -120,6 +133,7 @@ stadig være for meget for en telefon. Gem dem i så fald i mindre bidder.
 
 - `src/App.tsx` — tilstand og flow: indlæsning, redigering, enkeltvis og samlet eksport
 - `src/TagEditor.tsx`, `SharedPanel.tsx`, `TrackList.tsx`, `BatchPanel.tsx` — editor, fælles rettelser, filliste og zip-oversigt
+- `src/SpotifyGuide.tsx` — trinene til Spotify på iPhone, Android og computer
 - `src/SiteHeader.tsx`, `SiteFooter.tsx`, `About.tsx`, `Privacy.tsx` — siden omkring
 - `src/lib/` — rene funktioner og filformater uden React; `export.ts` skriver og navngiver downloads, `loaded.ts` er typen for en indlæst fil
 
