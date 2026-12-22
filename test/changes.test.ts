@@ -47,7 +47,12 @@ ok(changesOf({ ...mp3, cover: null }, 'title-artist').cover === 'removed', 'fixt
 console.log('\n=== format og filnavn ===');
 c = changesOf({ ...m4a, outputFormat: 'mp3' }, 'title-artist');
 ok(c.format?.from === 'm4a' && c.format.to === 'mp3', 'M4A → MP3 vises');
-ok(c.lost.length > 0, `felter uden MP3-modstykke kendt før eksport (${c.lost.join(', ')})`);
+ok(c.lost.length === 0, 'alle felter i filen har et MP3-modstykke');
+if (m4a.read.carried.format === 'm4a') {
+  const items = [...m4a.read.carried.items, { name: 'pgap', raw: new Uint8Array(), text: '1' }];
+  const lost = changesOf({ ...m4a, outputFormat: 'mp3', read: { ...m4a.read, carried: { format: 'm4a', items } } }, 'title-artist').lost;
+  ok(lost.join() === 'pgap', 'et felt uden MP3-modstykke er kendt før eksport');
+}
 ok(c.name.to.endsWith('.mp3') && c.name.from === 'Blæsten.m4a', `endeligt filnavn: ${c.name.to}`);
 ok(changesOf(m4a, 'title-artist').format === null && changesOf(m4a, 'title-artist').lost.length === 0, 'M4A beholdt: ingen konvertering, intet tab');
 ok(changesOf(mp3, 'title-artist').lost.length === mp3.read.unsupported.length, 'MP3: kendte felter, der ikke kan skrives, regnes som tab');
@@ -62,7 +67,7 @@ ok(s.metadata === 0 && s.converting === 0, 'intet ændret: 0 / 0');
 const shared = applyShared(files, { id: 'x', editable: { ...mp3.editable, album: 'Fælles' }, cover: null, dirty: false, saved: false }, new Set([mp3.id, m4a.id]), ['album']);
 const after = shared.files.map((f, i) => (i === 2 ? { ...f, outputFormat: 'mp3' as AudioFormat } : f));
 s = summarize(after.map((f) => changesOf(f, 'title-artist')));
-ok(s.metadata === 2 && s.converting === 1 && s.losing >= 1, `efter fælles rettelse og konvertering: ${s.metadata} ændret, ${s.converting} konverteres, ${s.losing} mister felter`);
+ok(s.metadata === 2 && s.converting === 1 && s.losing === 0, `efter fælles rettelse og konvertering: ${s.metadata} ændret, ${s.converting} konverteres, ${s.losing} mister felter`);
 const undone = undoShared(after, shared.edit!).files;
 s = summarize(undone.map((f) => changesOf(f, 'title-artist')));
 ok(s.metadata === 0 && s.converting === 1, 'efter fortryd: ingen metadataændring, konverteringen står');

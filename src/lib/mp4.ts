@@ -14,10 +14,11 @@
  *  2. `stco` holds ABSOLUTE file offsets into the audio in `mdat`. If `moov`
  *     sits before `mdat` and changes size, every one of those offsets moves.
  *     Get this wrong and the file still looks fine — right size, valid boxes,
- *     tags read back correctly — but the audio is silently broken. So after
- *     reassembling we measure where `mdat` actually landed and patch the
- *     tables by the real delta.
+ *     tags read back correctly — but the audio is silently broken. So every
+ *     offset past `moov` is moved by exactly what `moov` grew or shrank.
  */
+
+import { imageMime } from './image';
 
 const CONTAINERS = new Set([
   'moov', 'trak', 'mdia', 'minf', 'stbl', 'udta', 'ilst', 'edts',
@@ -114,9 +115,10 @@ const DATA_TEXT = 1;
 const DATA_BINARY = 0;
 const DATA_JPEG = 13;
 const DATA_PNG = 14;
+const DATA_BMP = 27;
 
 export interface IlstItem {
-  /** Four-character name, e.g. '©nam' or 'trkn'. */
+  /** Four-character name, e.g. '©nam' or 'trkn', or '----:mean:name' for a custom field. */
   name: string;
   /** The item's complete bytes, header included — carried through untouched. */
   raw: Uint8Array;
@@ -153,19 +155,72 @@ const FIELD_NAMES: Record<keyof Mp4Tags, string> = {
 };
 const OWNED = new Set([...Object.values(FIELD_NAMES), 'covr']);
 
-/** Read the first `data` box inside an ilst item. */
-function readData(buf: Uint8Array, item: Box): { type: number; payload: Uint8Array } | null {
+interface Data {
+  type: number;
+  payload: Uint8Array;
+}
+
+/** Every `data` box inside an ilst item. Two artists, or two covers, are two boxes in one item. */
+function readData(buf: Uint8Array, item: Box): Data[] {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  for (const child of parseBoxes(buf, item.start + item.headerSize, item.end)) {
-    if (child.type !== 'data') continue;
-    const body = child.start + child.headerSize;
-    if (body + 8 > child.end) return null;
-    return {
-      type: view.getUint32(body) & 0x00ffffff,
-      payload: buf.subarray(body + 8, child.end),
-    };
+  return parseBoxes(buf, item.start + item.headerSize, item.end)
+    .filter((child) => child.type === 'data' && child.start + child.headerSize + 8 <= child.end)
+    .map((child) => {
+      const body = child.start + child.headerSize;
+      return { type: view.getUint32(body) & 0x00ffffff, payload: buf.subarray(body + 8, child.end) };
+    });
+}
+
+/** Several values read as "A/B", as in an MP3. */
+const joined = (data: Data[]) => data.map((d) => td.decode(d.payload)).join('/');
+
+/** A number pair such as "3/12", from trkn or disk: 2 reserved bytes, number, total. */
+function pair({ payload: p }: Data): string {
+  if (p.length < 6) return '';
+  const no = (p[2] << 8) | p[3];
+  const of = (p[4] << 8) | p[5];
+  return no ? (of ? `${no}/${of}` : String(no)) : '';
+}
+
+/** "----" items carry their own name: ReplayGain, MusicBrainz and the like. */
+function customName(buf: Uint8Array, item: Box): string {
+  const part = (type: string) => {
+    const b = parseBoxes(buf, item.start + item.headerSize, item.end).find((c) => c.type === type);
+    return b ? td.decode(buf.subarray(b.start + b.headerSize + 4, b.end)) : '';
+  };
+  return `----:${part('mean')}:${part('name')}`;
+}
+
+function describe(buf: Uint8Array, item: Box): { name: string; text?: string } {
+  const data = readData(buf, item);
+  const first = data[0];
+  if (item.type === '----') return { name: customName(buf, item), text: first && first.type <= DATA_TEXT ? joined(data) : undefined };
+  if (!first) return { name: item.type };
+  if (first.type === DATA_TEXT) return { name: item.type, text: joined(data) };
+  if (item.type === 'disk') return { name: item.type, text: pair(first) || undefined };
+  // Small whole numbers: BPM, the compilation flag, ID3v1's genre list.
+  if (first.payload.length === 1 || first.payload.length === 2) {
+    return { name: item.type, text: String(first.payload.reduce((n, x) => n * 256 + x, 0)) };
   }
-  return null;
+  return { name: item.type };
+}
+
+/** The original item when its field was not edited: copied, like everything else. */
+function originalItem(buf: Uint8Array, name: string): Uint8Array | null {
+  const ilst = findPath(buf, ['moov', 'udta', 'meta', 'ilst']);
+  const item = ilst && parseBoxes(buf, ilst.start + ilst.headerSize, ilst.end).find((b) => b.type === name);
+  return item ? buf.slice(item.start, item.end) : null;
+}
+
+/**
+ * False when the file was cut short: a box runs past the end, or the index or
+ * the audio is missing. Writing such a file would drop what cannot be parsed.
+ */
+export function isCompleteMp4(buffer: ArrayBuffer): boolean {
+  const buf = new Uint8Array(buffer);
+  const top = parseBoxes(buf);
+  // Fewer than 8 bytes after the last box is padding, not a box.
+  return buf.length - (top.at(-1)?.end ?? 0) < 8 && ['moov', 'mdat'].every((t) => top.some((b) => b.type === t));
 }
 
 export interface Mp4ReadResult {
@@ -195,46 +250,31 @@ export function readMp4Tags(buffer: ArrayBuffer): Mp4ReadResult {
 
   for (const item of parseBoxes(buf, ilst.start + ilst.headerSize, ilst.end)) {
     if (!OWNED.has(item.type)) {
-      const d = readData(buf, item);
-      let text: string | undefined;
-      if (d) {
-        if (d.type === DATA_TEXT) {
-          text = td.decode(d.payload);
-        } else if (item.type === 'disk' && d.payload.length >= 6) {
-          const no = (d.payload[2] << 8) | d.payload[3];
-          const of = (d.payload[4] << 8) | d.payload[5];
-          if (no) text = of ? `${no}/${of}` : String(no);
-        } else if (item.type === 'tmpo' && d.payload.length >= 2) {
-          text = String((d.payload[0] << 8) | d.payload[1]);
-        }
-      }
-      carried.push({ name: item.type, raw: buf.slice(item.start, item.end), text });
+      carried.push({ ...describe(buf, item), raw: buf.slice(item.start, item.end) });
       continue;
     }
 
     const data = readData(buf, item);
-    if (!data) continue;
+    if (data.length === 0) continue;
 
     if (item.type === 'covr') {
-      cover = {
-        mime: data.type === DATA_PNG ? 'image/png' : 'image/jpeg',
-        data: data.payload.slice(),
-      };
-      continue;
-    }
-
-    if (item.type === 'trkn') {
-      // 2 reserved, 2 track, 2 total, 2 reserved.
-      if (data.payload.length >= 6) {
-        const no = (data.payload[2] << 8) | data.payload[3];
-        const of = (data.payload[4] << 8) | data.payload[5];
-        tags.track = no ? (of ? `${no}/${of}` : String(no)) : '';
+      for (const { type, payload } of data) {
+        if (!cover) {
+          cover = { mime: imageMime(payload) ?? (type === DATA_PNG ? 'image/png' : 'image/jpeg'), data: payload.slice() };
+        } else {
+          carried.push({ name: 'covr', raw: box('covr', dataBox(type, payload)) });
+        }
       }
       continue;
     }
 
+    if (item.type === 'trkn') {
+      tags.track = pair(data[0]);
+      continue;
+    }
+
     const field = byName.get(item.type);
-    if (field) tags[field] = td.decode(data.payload);
+    if (field) tags[field] = joined(data);
   }
 
   return {
@@ -281,9 +321,9 @@ function trackItem(track: string): Uint8Array | null {
   return box('trkn', dataBox(DATA_BINARY, payload));
 }
 
-function coverItem(cover: Mp4Cover): Uint8Array {
-  const isPng = cover.mime.includes('png');
-  return box('covr', dataBox(isPng ? DATA_PNG : DATA_JPEG, cover.data));
+function coverData(cover: Mp4Cover): Uint8Array {
+  const type = { 'image/png': DATA_PNG, 'image/jpeg': DATA_JPEG, 'image/bmp': DATA_BMP }[cover.mime] ?? DATA_BINARY;
+  return dataBox(type, cover.data);
 }
 
 function concat(parts: Uint8Array[]): Uint8Array {
@@ -308,12 +348,15 @@ export function writeMp4Tags({ buffer, tags, cover, carried }: Mp4WriteInput): U
   const buf = new Uint8Array(buffer);
 
   const moov = findPath(buf, ['moov']);
-  if (!moov) throw new Error('Ingen moov-boks, så filen ligner ikke en MP4.');
+  if (!moov) throw new Error('Filen er ikke hel, så den kan ikke gemmes.');
 
   // 1. New ilst: carried items first, then the fields we own.
-  const items: Uint8Array[] = carried.map((c) => c.raw);
+  const before = readMp4Tags(buffer).tags;
+  const items: Uint8Array[] = carried.filter((c) => c.name !== 'covr').map((c) => c.raw);
   for (const [field, name] of Object.entries(FIELD_NAMES) as [keyof Mp4Tags, string][]) {
     const value = tags[field];
+    const original = value === before[field] ? originalItem(buf, name) : null;
+    if (original) { items.push(original); continue; }
     if (!value) continue;
     if (name === 'trkn') {
       const t = trackItem(value);
@@ -322,7 +365,12 @@ export function writeMp4Tags({ buffer, tags, cover, carried }: Mp4WriteInput): U
       items.push(textItem(name, value));
     }
   }
-  if (cover) items.push(coverItem(cover));
+  // One item holds every picture: the one in the editor first, then any others.
+  const pictures = [
+    ...(cover ? [coverData(cover)] : []),
+    ...carried.filter((c) => c.name === 'covr').map((c) => c.raw.subarray(8)),
+  ];
+  if (pictures.length) items.push(box('covr', ...pictures));
 
   const ilst = box('ilst', concat(items));
 
@@ -350,17 +398,16 @@ export function writeMp4Tags({ buffer, tags, cover, carried }: Mp4WriteInput): U
 
   // 5. Reassemble, keeping top-level order.
   const top = parseBoxes(buf);
-  const parts = top.map((b) => (b.type === 'moov' ? newMoov : buf.slice(b.start, b.end)));
+  const grown = newMoov.length - (moov.end - moov.start);
+  if (grown !== 0 && top.some((b) => b.type === 'moof')) {
+    // Fragmented files keep offsets in every fragment too, and those are not rewritten here.
+    throw new Error('Denne M4A er lavet til streaming og kan ikke rettes, uden at lyden går i stykker. Vælg MP3 under “Gem som” i stedet.');
+  }
+  const parts = top.map((b) => (b.type === 'moov' ? newMoov : buf.subarray(b.start, b.end)));
   const out = concat(parts);
 
-  // 6. Chunk offsets are absolute. Measure how far the audio actually moved.
-  const oldMdat = top.find((b) => b.type === 'mdat');
-  if (oldMdat) {
-    const newTop = parseBoxes(out);
-    const newMdat = newTop.find((b) => b.type === 'mdat');
-    const delta = (newMdat?.start ?? oldMdat.start) - oldMdat.start;
-    if (delta !== 0) shiftChunkOffsets(out, delta);
-  }
+  // 6. Chunk offsets are absolute. Everything after moov moved by the change in its size.
+  if (grown !== 0) shiftChunkOffsets(out, moov.start, grown);
 
   return out;
 }
@@ -373,8 +420,8 @@ function defaultHdlr(): Uint8Array {
   return box('hdlr', body);
 }
 
-/** Add `delta` to every stco/co64 entry inside moov. */
-function shiftChunkOffsets(buf: Uint8Array, delta: number): void {
+/** Add `delta` to every stco/co64 entry that points past `from`. Audio before moov did not move. */
+function shiftChunkOffsets(buf: Uint8Array, from: number, delta: number): void {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const moov = findPath(buf, ['moov']);
   if (!moov) return;
@@ -396,11 +443,13 @@ function shiftChunkOffsets(buf: Uint8Array, delta: number): void {
       for (let i = 0; i < count; i++) {
         if (t.type === 'stco') {
           if (off + 4 > t.end) break;
-          view.setUint32(off, view.getUint32(off) + delta);
+          const at = view.getUint32(off);
+          if (at > from) view.setUint32(off, at + delta);
           off += 4;
         } else {
           if (off + 8 > t.end) break;
-          view.setBigUint64(off, view.getBigUint64(off) + BigInt(delta));
+          const at = view.getBigUint64(off);
+          if (at > BigInt(from)) view.setBigUint64(off, at + BigInt(delta));
           off += 8;
         }
       }

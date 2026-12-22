@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "tsx test/roundtrip.test.ts && tsx test/filename.test.ts && tsx test/mp4.test.ts && tsx test/encode.test.ts && tsx test/malformed.test.ts && tsx test/zip.test.ts && tsx test/shared.test.ts && tsx test/changes.test.ts && tsx test/saved.test.ts && tsx test/privacy.test.ts && tsx test/progress.test.ts",
+    "test": "tsx test/roundtrip.test.ts && tsx test/preserve.test.ts && tsx test/filename.test.ts && tsx test/mp4.test.ts && tsx test/encode.test.ts && tsx test/malformed.test.ts && tsx test/zip.test.ts && tsx test/shared.test.ts && tsx test/changes.test.ts && tsx test/saved.test.ts && tsx test/privacy.test.ts && tsx test/progress.test.ts",
     "test:responsive": "tsx test/responsive.test.ts",
     "fixtures": "node test/make-fixtures.mjs",
     "pretest": "node test/make-fixtures.mjs"
@@ -17,7 +17,6 @@
     "@breezystack/lamejs": "^1.2.7",
     "@fontsource-variable/hanken-grotesk": "^5.3.0",
     "@fontsource-variable/sora": "^5.3.0",
-    "browser-id3-writer": "^6.4.0",
     "fflate": "^0.8.3",
     "music-metadata": "^11.16.1",
     "react": "^19.2.8",
