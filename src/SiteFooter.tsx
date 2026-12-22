@@ -5,11 +5,10 @@ const FOOTER_LINK =
   'self-start py-1 [@media(pointer:coarse)]:py-3 text-ink-dim underline decoration-transparent underline-offset-4 transition-colors hover:text-brand hover:decoration-current';
 
 /** The open-source libraries doing the work, as the README names them. */
-const LIBRARIES: { label: string; use: string; href: string }[] = [
-  { label: 'music-metadata', use: 'læser tags', href: 'https://github.com/Borewit/music-metadata' },
-  { label: 'browser-id3-writer', use: 'skriver ID3', href: 'https://github.com/egoroof/browser-id3-writer' },
-  { label: 'lamejs', use: 'MP3-kodning · LGPL-3.0', href: 'https://github.com/gilesgc/lamejs' },
-  { label: 'fflate', use: 'zip-filer', href: 'https://github.com/101arrowz/fflate' },
+const LIBRARIES: { label: string; use: string; href: string; license: string; text: string }[] = [
+  { label: 'music-metadata', use: 'læser lydfiler', href: 'https://github.com/Borewit/music-metadata', license: 'MIT', text: '/licenses.txt' },
+  { label: 'lamejs', use: 'MP3-kodning', href: 'https://github.com/shijinyu/lamejs', license: 'LGPL-3.0', text: '/licenses/lamejs.txt' },
+  { label: 'fflate', use: 'zip-filer', href: 'https://github.com/101arrowz/fflate', license: 'MIT', text: '/licenses/fflate.txt' },
 ];
 
 /**
@@ -43,7 +42,10 @@ export function SiteFooter() {
               <a href={lib.href} target="_blank" rel="noopener noreferrer" translate="no" className={FOOTER_LINK}>
                 {lib.label}
               </a>
-              <span className="text-xs text-ink-dim">{lib.use}</span>
+              <span className="text-xs text-ink-dim">
+                {lib.use} ·{' '}
+                <a href={lib.text} aria-label={`Licens for ${lib.label}: ${lib.license}`} className={`${FOOTER_LINK} inline-block`}>{lib.license}</a>
+              </span>
             </div>
           ))}
         </div>
@@ -55,7 +57,7 @@ export function SiteFooter() {
             © {new Date().getFullYear()} Localify · Ikke tilknyttet Spotify. Navne og varemærker tilhører deres ejere.
           </p>
           <a
-            href="https://lofty-seven.vercel.app"
+            href="https://williamloft.dk"
             target="_blank"
             rel="noopener noreferrer"
             className="group inline-flex min-h-11 items-center gap-1 self-start whitespace-nowrap text-xs sm:self-auto"

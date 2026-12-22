@@ -47,7 +47,7 @@ export function Privacy() {
           <p>
             <strong className="font-semibold text-ink">Spørgsmål?</strong> Skriv til William Loft Andersen via{' '}
             <a
-              href="https://lofty-seven.vercel.app"
+              href="https://williamloft.dk"
               target="_blank"
               rel="noopener noreferrer"
               className="text-brand underline underline-offset-4"
