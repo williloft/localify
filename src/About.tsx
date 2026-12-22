@@ -3,7 +3,9 @@
  * sleeve. Every claim here is something the code actually does; see README.
  */
 
+import type { ReactNode } from 'react';
 import { Icon } from './Icon';
+import { SpotifyGuide } from './SpotifyGuide';
 
 const NOTES: { title: string; body: string }[] = [
   {
@@ -14,7 +16,7 @@ const NOTES: { title: string; body: string }[] = [
   {
     title: 'Resten af tagget bliver',
     body:
-      'Mange tag-editorer gemmer kun de felter, de viser, og sletter resten. Localify skriver komponist, kommentarer, ReplayGain, sangtekst og de andre felter tilbage, som de var. Kan et felt ikke komme med, får du det at vide, før du gemmer.',
+      'Mange tag-editorer gemmer kun de felter, de viser, og sletter resten. Localify kopierer komponist, kommentarer, ReplayGain, sangtekst og de andre felter, præcis som de var. Kan et felt ikke komme med, fx når en M4A bliver til MP3, får du det at vide, før du gemmer.',
   },
   {
     title: 'Lyden er den samme',
@@ -23,14 +25,14 @@ const NOTES: { title: string; body: string }[] = [
   },
 ];
 
-const FAQ: { q: string; a: string }[] = [
+const FAQ: { q: string; a: ReactNode }[] = [
   {
     q: 'Hvorfor foreslår Localify MP3 til M4A-filer?',
-    a: 'Spotifys lokale filer tager ikke M4A, så MP3 er valgt på forhånd. MP3 kan afspilles overalt, men lyden kodes om, og det står der, før du gemmer. Vil du beholde lyden præcis som den er, vælger du M4A under “Gem som”.',
+    a: 'Spotify skriver ikke, om M4A virker som lokal fil, så MP3 er valgt på forhånd. MP3 kan afspilles overalt, men lyden kodes om, og det står der, før du gemmer. Vil du beholde lyden præcis som den er, vælger du M4A under “Gem som”.',
   },
   {
     q: 'Hvordan får jeg filerne ind i Spotify?',
-    a: 'Det kræver Spotify på en computer. Gå til Indstillinger, slå “Vis lokale filer” til, og tryk “Tilføj en kilde” under “Lokale filer”. Vælg den mappe, du gemte filerne i, typisk Overførsler. Sangene ligger så under “Lokale filer” i dit bibliotek med de navne og det cover, du gav dem. Vil du høre dem på telefonen, lægger du dem i en playliste og henter playlisten på telefonen, mens den er på samme wifi som computeren (det kræver Premium).',
+    a: <SpotifyGuide />,
   },
   {
     q: 'Bliver min originale fil ændret?',
@@ -91,7 +93,7 @@ export function About() {
                       className="w-5 h-5 text-brand transition-transform group-open:rotate-45 motion-reduce:transition-none"
                     />
                   </summary>
-                  <p className="pb-5 -mt-1 text-ink-dim max-w-[60ch]">{f.a}</p>
+                  <div className="pb-5 -mt-1 text-ink-dim max-w-[60ch]">{f.a}</div>
                 </details>
               ))}
             </div>

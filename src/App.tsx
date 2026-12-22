@@ -22,6 +22,8 @@ import { buttonClassName } from './ui';
 import { Notice } from './Notice';
 import { ProgressBar } from './ProgressBar';
 import { Privacy } from './Privacy';
+import { useMedia } from './lib/useMedia';
+import { SpotifyGuide } from './SpotifyGuide';
 import { rememberedPattern, writePattern } from './lib/remember';
 
 // Worst-case data switch for break-ui. Dev builds only; production drops the import.
@@ -144,9 +146,9 @@ export default function App() {
     setReadNote(loaded.length ? `${plural(loaded.length, 'fil', 'filer')} indlæst` : '');
     setBusy(false);
     setFiles((prev) => {
+      // Adding to the set as we go also catches a file picked twice in one go.
       const seen = new Set(prev.map((p) => p.id));
-      const merged = [...prev, ...loaded.filter((l) => !seen.has(l.id))];
-      return merged;
+      return [...prev, ...loaded.filter((l) => !seen.has(l.id) && seen.add(l.id))];
     });
     setActiveId((cur) => cur ?? loaded[0]?.id ?? null);
   }, []);
@@ -195,11 +197,20 @@ export default function App() {
     }
   }, []);
 
+  /** Room for the list beside the editor. Narrower than this, the editor comes first and the list below it. */
+  const wide = useMedia('(min-width: 1024px)');
   const selectFile = useCallback((id: string) => {
     setActiveId(id);
     setSaveNote('');
     setOfferM4a(false);
-  }, []);
+    if (wide) return;
+    // The list sits below the editor here, so go up to the file that was just opened.
+    requestAnimationFrame(() => {
+      const heading = document.getElementById('editor-heading');
+      heading?.focus({ preventScroll: true });
+      document.getElementById('editor')?.scrollIntoView();
+    });
+  }, [wide]);
 
   const listRef = useRef<HTMLOListElement>(null);
   const [listFade, setListFade] = useState(false);
@@ -391,6 +402,188 @@ export default function App() {
   /** While "Download alle som ZIP" runs, the list is locked so the zip matches what is on screen. */
   const locked = batch !== null;
 
+  const fileList = (
+    <aside
+      key="list"
+      id="files"
+      {...dropHandlers}
+      aria-label="Dine filer"
+      className={`scroll-mt-20 rounded-panel border border-line p-4 sm:p-5 transition-colors ${dragOver ? 'bg-brand-tint' : 'bg-surface'}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-3 mb-2 border-b border-line">
+        <h2 className="eyebrow text-ink">
+          Side A <span className="text-ink-dim font-medium">· {files.length === 1 ? '1 nummer' : `${formatNumber(files.length)} numre`}</span>
+        </h2>
+        <div className="flex items-center gap-1 -mr-1">
+          <button
+            onClick={clearAll}
+            disabled={locked}
+            className="h-11 px-3 whitespace-nowrap rounded-full disabled:opacity-40 disabled:pointer-events-none text-sm text-ink-dim hover:text-danger hover:bg-danger-tint transition-colors"
+          >
+            Ryd listen
+          </button>
+          <button
+            onClick={pick}
+            disabled={locked}
+            aria-label="Tilføj flere filer"
+            title="Tilføj flere filer"
+            className="w-11 h-11 flex items-center justify-center rounded-full text-brand hover:bg-brand-tint transition-colors disabled:opacity-40 disabled:pointer-events-none"
+          >
+            <Icon name="add" className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+      {files.length > 1 && (
+        <MarkAll
+          count={files.filter((f) => marked.has(f.id)).length}
+          total={files.length}
+          onChange={(all) => setMarked(all ? new Set(files.map((f) => f.id)) : new Set())}
+        />
+      )}
+      {/* The fade says "there is more below" until the list is scrolled to its end. */}
+      <ol
+        ref={listRef}
+        onScroll={updateListFade}
+        className={`max-h-[min(440px,45dvh)] overflow-y-auto -mx-1 px-1 ${
+          listFade ? '[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]' : ''
+        }`}
+      >
+        {files.map((f, i) => (
+          <TrackRow
+            key={f.id}
+            file={f}
+            index={i}
+            active={f.id === activeId}
+            onSelect={selectFile}
+            onRemove={removeFile}
+            locked={locked}
+            markable={files.length > 1}
+            marked={marked.has(f.id)}
+            onMark={toggleMarked}
+          />
+        ))}
+      </ol>
+      {/* Files added to a list already there: the list and the open editor stay as they are, and this says what is coming. */}
+      {reading && (
+        <div aria-hidden="true" className="mt-2 px-2 text-sm text-ink-dim tabular-nums">
+          <p>{readingLabel(reading)}</p>
+          {readingDetail(reading) && (
+            <>
+              <ProgressBar value={reading.done} max={reading.total} className="my-1.5" />
+              <p>{readingDetail(reading)}</p>
+            </>
+          )}
+        </div>
+      )}
+
+      {active && files.some((f) => marked.has(f.id)) && (
+        <SharedPanel
+          key={active.id}
+          source={active}
+          sourceNumber={files.indexOf(active) + 1}
+          targetCount={files.filter((f) => marked.has(f.id) && f.id !== active.id).length}
+          locked={locked}
+          onApply={applySharedFields}
+        />
+      )}
+      <div role="status">
+        {shared && (
+          <div className="mt-3">
+            <Notice icon={shared.edit ? 'check_circle' : 'close'}>
+              <p>{shared.message}</p>
+              {shared.edit && (
+                <button
+                  type="button"
+                  onClick={undoSharedEdit}
+                  disabled={locked}
+                  className={buttonClassName('secondary', 'sm', 'mt-3')}
+                >
+                  Fortryd
+                </button>
+              )}
+            </Notice>
+          </div>
+        )}
+      </div>
+
+      {files.length > 1 && (
+        <div className="mt-3 pt-4 border-t border-line">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void saveAll()}
+              disabled={busy}
+              className={buttonClassName('secondary', 'md', 'flex-1 min-w-0')}
+            >
+              <Icon name="download" className="w-5 h-5" />
+              <span className="tabular-nums truncate-fname">
+                {batch ? batchLabel(batch) : 'Download alle som ZIP'}
+              </span>
+            </button>
+            {batch && (
+              <button
+                type="button"
+                onClick={() => stopBatch.current?.abort()}
+                className={buttonClassName('secondary', 'md', 'shrink-0')}
+              >
+                Stop
+              </button>
+            )}
+          </div>
+          <p className="mt-2 text-center text-xs text-ink-dim tabular-nums">
+            {batch ? batchDetail(batch) : `${formatNumber(files.length)} filer i en zip-fil`}
+          </p>
+          {batch && (
+            <ProgressBar
+              className="mt-2"
+              label={batch.packing ? 'Pakker ZIP' : 'Færdige filer'}
+              {...(batchBar(batch) ?? {})}
+            />
+          )}
+          {!batch && <BatchOverview items={overview} />}
+          {/* Progress for screen readers, announced in steps so 1,000 files don't mean 1,000 announcements. */}
+          <p role="status" className="sr-only">
+            {batch ? (batch.packing ? 'Pakker ZIP' : `Skriver fil ${formatNumber(announced(batch))} af ${formatNumber(batch.total)}`) : ''}
+          </p>
+          <div role="alert">
+            {batchNote && <BatchNoteView note={batchNote} />}
+          </div>
+          {batchNote?.packed && !batchNote.failed ? (
+            <div className="mt-3 rounded-field border border-line px-4 pt-3 text-sm text-ink-dim">
+              <h3 className="mb-1 font-semibold text-ink">Læg sangene i Spotify</h3>
+              <SpotifyGuide zip />
+            </div>
+          ) : null}
+        </div>
+      )}
+    </aside>
+  );
+
+  const editor = (
+    <div key="editor" id="editor" className="card min-w-0 scroll-mt-20">
+    <div className="card__in bg-surface p-5 sm:p-7">
+      {active && (
+        <TagEditor
+          key={active.id}
+          loaded={active}
+          trackNumber={files.indexOf(active) + 1}
+          trackCount={files.length}
+          busy={busy}
+          pattern={pattern}
+          onPatternChange={setPattern}
+          remember={remember}
+          onRememberChange={changeRemember}
+          progress={progress}
+          saveNote={saveNote}
+          onUseM4a={offerM4a ? () => { updateActive({ outputFormat: 'm4a' }); setSaveNote(''); setOfferM4a(false); } : undefined}
+          onChange={updateActive}
+          onSave={save}
+        />
+      )}
+    </div>
+    </div>
+  );
+
   return (
     <div className="min-h-dvh flex flex-col">
       <a href="#main" className="skip-link">Spring til indhold</a>
@@ -412,7 +605,7 @@ export default function App() {
               >
                 Giv din musik cover og navne.
               </h1>
-              <p className={`text-ink-dim ${empty ? 'mt-6 text-lg max-w-[42ch]' : 'max-w-[52ch]'}`}>
+              <p className={`text-ink-dim ${empty ? 'mt-6 text-lg max-w-[42ch]' : 'hidden lg:block max-w-[52ch]'}`}>
                 Så ligner dine egne musikfiler rigtige sange, fx når du lægger dem i Spotify. Titel,
                 kunstner, album og cover i MP3 og M4A, og det hele sker i din browser.
               </p>
@@ -505,174 +698,7 @@ export default function App() {
 
           {!empty && (
             <div className="mt-6 grid grid-cols-1 lg:grid-cols-[minmax(300px,24%)_minmax(0,1fr)] xl:grid-cols-[minmax(340px,26%)_minmax(0,1fr)] gap-6 xl:gap-8 items-start">
-              <aside
-                {...dropHandlers}
-                aria-label="Dine filer"
-                className={`rounded-panel border border-line p-4 sm:p-5 transition-colors ${dragOver ? 'bg-brand-tint' : 'bg-surface'}`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-3 mb-2 border-b border-line">
-                  <h2 className="eyebrow text-ink">
-                    Side A <span className="text-ink-dim font-medium">· {files.length === 1 ? '1 nummer' : `${formatNumber(files.length)} numre`}</span>
-                  </h2>
-                  <div className="flex items-center gap-1 -mr-1">
-                    <button
-                      onClick={clearAll}
-                      disabled={locked}
-                      className="h-11 px-3 whitespace-nowrap rounded-full disabled:opacity-40 disabled:pointer-events-none text-sm text-ink-dim hover:text-danger hover:bg-danger-tint transition-colors"
-                    >
-                      Ryd listen
-                    </button>
-                    <button
-                      onClick={pick}
-                      disabled={locked}
-                      aria-label="Tilføj flere filer"
-                      title="Tilføj flere filer"
-                      className="w-11 h-11 flex items-center justify-center rounded-full text-brand hover:bg-brand-tint transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                    >
-                      <Icon name="add" className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-                {files.length > 1 && (
-                  <MarkAll
-                    count={files.filter((f) => marked.has(f.id)).length}
-                    total={files.length}
-                    onChange={(all) => setMarked(all ? new Set(files.map((f) => f.id)) : new Set())}
-                  />
-                )}
-                {/* The fade says "there is more below" until the list is scrolled to its end. */}
-                <ol
-                  ref={listRef}
-                  onScroll={updateListFade}
-                  className={`max-h-[min(440px,45dvh)] overflow-y-auto -mx-1 px-1 ${
-                    listFade ? '[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]' : ''
-                  }`}
-                >
-                  {files.map((f, i) => (
-                    <TrackRow
-                      key={f.id}
-                      file={f}
-                      index={i}
-                      active={f.id === activeId}
-                      onSelect={selectFile}
-                      onRemove={removeFile}
-                      locked={locked}
-                      markable={files.length > 1}
-                      marked={marked.has(f.id)}
-                      onMark={toggleMarked}
-                    />
-                  ))}
-                </ol>
-                {/* Files added to a list already there: the list and the open editor stay as they are, and this says what is coming. */}
-                {reading && (
-                  <div aria-hidden="true" className="mt-2 px-2 text-sm text-ink-dim tabular-nums">
-                    <p>{readingLabel(reading)}</p>
-                    {readingDetail(reading) && (
-                      <>
-                        <ProgressBar value={reading.done} max={reading.total} className="my-1.5" />
-                        <p>{readingDetail(reading)}</p>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {active && files.some((f) => marked.has(f.id)) && (
-                  <SharedPanel
-                    key={active.id}
-                    source={active}
-                    sourceNumber={files.indexOf(active) + 1}
-                    targetCount={files.filter((f) => marked.has(f.id) && f.id !== active.id).length}
-                    locked={locked}
-                    onApply={applySharedFields}
-                  />
-                )}
-                <div role="status">
-                  {shared && (
-                    <div className="mt-3">
-                      <Notice icon={shared.edit ? 'check_circle' : 'close'}>
-                        <p>{shared.message}</p>
-                        {shared.edit && (
-                          <button
-                            type="button"
-                            onClick={undoSharedEdit}
-                            disabled={locked}
-                            className={buttonClassName('secondary', 'sm', 'mt-3')}
-                          >
-                            Fortryd
-                          </button>
-                        )}
-                      </Notice>
-                    </div>
-                  )}
-                </div>
-
-                {files.length > 1 && (
-                  <div className="mt-3 pt-4 border-t border-line">
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void saveAll()}
-                        disabled={busy}
-                        className={buttonClassName('secondary', 'md', 'flex-1 min-w-0')}
-                      >
-                        <Icon name="download" className="w-5 h-5" />
-                        <span className="tabular-nums truncate-fname">
-                          {batch ? batchLabel(batch) : 'Download alle som ZIP'}
-                        </span>
-                      </button>
-                      {batch && (
-                        <button
-                          type="button"
-                          onClick={() => stopBatch.current?.abort()}
-                          className={buttonClassName('secondary', 'md', 'shrink-0')}
-                        >
-                          Stop
-                        </button>
-                      )}
-                    </div>
-                    <p className="mt-2 text-center text-xs text-ink-dim tabular-nums">
-                      {batch ? batchDetail(batch) : `${formatNumber(files.length)} filer i en zip-fil`}
-                    </p>
-                    {batch && (
-                      <ProgressBar
-                        className="mt-2"
-                        label={batch.packing ? 'Pakker ZIP' : 'Færdige filer'}
-                        {...(batchBar(batch) ?? {})}
-                      />
-                    )}
-                    {!batch && <BatchOverview items={overview} />}
-                    {/* Progress for screen readers, announced in steps so 1,000 files don't mean 1,000 announcements. */}
-                    <p role="status" className="sr-only">
-                      {batch ? (batch.packing ? 'Pakker ZIP' : `Skriver fil ${formatNumber(announced(batch))} af ${formatNumber(batch.total)}`) : ''}
-                    </p>
-                    <div role="alert">
-                      {batchNote && <BatchNoteView note={batchNote} />}
-                    </div>
-                  </div>
-                )}
-              </aside>
-
-              <div className="card min-w-0">
-              <div className="card__in bg-surface p-5 sm:p-7">
-                {active && (
-                  <TagEditor
-                    key={active.id}
-                    loaded={active}
-                    trackNumber={files.indexOf(active) + 1}
-                    busy={busy}
-                    pattern={pattern}
-                    onPatternChange={setPattern}
-                    remember={remember}
-                    onRememberChange={changeRemember}
-                    progress={progress}
-                    saveNote={saveNote}
-                    onUseM4a={offerM4a ? () => { updateActive({ outputFormat: 'm4a' }); setSaveNote(''); setOfferM4a(false); } : undefined}
-                    onChange={updateActive}
-                    onSave={save}
-                  />
-                )}
-              </div>
-              </div>
+              {wide ? [fileList, editor] : [editor, fileList]}
             </div>
           )}
         </section>

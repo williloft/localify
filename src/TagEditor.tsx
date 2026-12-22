@@ -6,7 +6,9 @@ import { PATTERNS, type NamePattern } from './lib/filename';
 import { changesOf, expectedSize, hasMetadataChanges } from './lib/changes';
 import { ChangeList } from './Changes';
 import { fieldLabelList, fieldLabels, formatBytes, formatDuration, plural } from './lib/fieldLabels';
+import { imageMime } from './lib/image';
 import { Icon } from './Icon';
+import { SpotifyGuide } from './SpotifyGuide';
 import { ProgressBar } from './ProgressBar';
 import { Notice } from './Notice';
 import { buttonClassName, FIELD } from './ui';
@@ -15,6 +17,7 @@ interface Props {
   loaded: LoadedFile;
   /** Position in the track list, 1-based. */
   trackNumber: number;
+  trackCount: number;
   busy: boolean;
   pattern: NamePattern;
   onPatternChange: (p: NamePattern) => void;
@@ -38,6 +41,9 @@ const SHAPES: Partial<Record<keyof EditableTags, { ok: RegExp; hint: string }>> 
   year: { ok: /^\d{4}(-\d{2}(-\d{2})?)?$/, hint: 'Ser ikke ud som et årstal, fx 1998. Det gemmes, som du skrev det.' },
   track: { ok: /^\d{1,4}(\/\d{1,4})?$/, hint: 'Ser ikke ud som et spornummer, fx 3 eller 3/12. Det gemmes, som du skrev det.' },
 };
+
+/** M4A stores the track as numbers, so there anything else would silently go missing. */
+const M4A_TRACK_HINT = 'En M4A kan kun gemme tal her, fx 3 eller 3/12. Det, du har skrevet, kommer ikke med.';
 
 /** Covers most players show, and the size past which a cover mostly adds weight. */
 const SAFE_COVER = new Set(['image/jpeg', 'image/png']);
@@ -75,7 +81,7 @@ function toDataUrl({ mime, data }: CoverArt): string {
 /** How many preserved fields show before the rest fold behind "+N mere". */
 const CARRIED_SHOWN = 8;
 
-export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange, remember, onRememberChange, progress, saveNote, onUseM4a, onChange, onSave }: Props) {
+export function TagEditor({ loaded, trackNumber, trackCount, busy, pattern, onPatternChange, remember, onRememberChange, progress, saveNote, onUseM4a, onChange, onSave }: Props) {
   const { read, editable, cover, file } = loaded;
   const coverInputRef = useRef<HTMLInputElement>(null);
   const [coverDrag, setCoverDrag] = useState(false);
@@ -145,17 +151,18 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
   const setField = (key: keyof EditableTags, value: string) =>
     onChange({ editable: { ...editable, [key]: value } });
 
-  /** Said when the picked or dropped file is not a picture, rather than nothing happening. */
+  /** Said when the picked file cannot be a cover, before anything is replaced. HEIC from an iPhone is the usual one. */
   const [coverError, setCoverError] = useState('');
   const setCoverFile = async (f: File) => {
-    if (!f.type.startsWith('image/')) {
-      setCoverError(`“${f.name}” er ikke et billede. Vælg en JPEG eller PNG.`);
+    const data = new Uint8Array(await f.arrayBuffer());
+    // By its bytes, not its name: a tag needs to say what the picture really is.
+    const mime = imageMime(data);
+    if (!mime) {
+      setCoverError(`“${f.name}” kan ikke bruges som cover. Vælg en JPEG eller PNG.`);
       return;
     }
     setCoverError('');
-    const buf = new Uint8Array(await f.arrayBuffer());
-    const next: CoverArt = { mime: f.type, data: buf };
-    onChange({ cover: next });
+    onChange({ cover: { mime, data } });
   };
 
   return (
@@ -227,7 +234,8 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
           <input
             ref={coverInputRef}
             type="file"
-            accept="image/*"
+            // Named types, not image/*: then iOS hands over its HEIC photos as JPEG.
+            accept="image/jpeg,image/png,image/webp,image/gif"
             className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void setCoverFile(f); e.target.value = ''; }}
           />
@@ -235,7 +243,10 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
 
         <div className="min-w-0 sm:pb-11">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <p className="eyebrow text-ink-dim">Nummer {String(trackNumber).padStart(2, '0')}</p>
+            <p className="eyebrow text-ink-dim">
+              Nummer {String(trackNumber).padStart(2, '0')}
+              {trackCount > 1 && ` af ${String(trackCount).padStart(2, '0')}`}
+            </p>
             <div role="status">
               {loaded.saved && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-tint px-3 py-1 text-sm font-medium text-brand-deep">
@@ -249,7 +260,13 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
             {editable.title || 'Uden titel'}
           </h2>
           <p className="mt-1 text-ink-dim truncate-fname" dir="auto">{editable.artist || 'Ukendt kunstner'}</p>
-          <p className="mt-3 text-sm text-ink-dim truncate-fname" title={file.name}>{file.name}</p>
+          {/* On a phone the list is below the editor, so say that it is there. */}
+          {trackCount > 1 && (
+            <a href="#files" className="inline-flex min-h-11 items-center text-sm font-medium text-brand underline underline-offset-4 lg:hidden">
+              Se alle {trackCount} filer
+            </a>
+          )}
+          <p className="mt-3 max-lg:mt-1 text-sm text-ink-dim truncate-fname" title={file.name}>{file.name}</p>
           <p className="text-sm text-ink-dim tabular-nums">
             {[formatBytes(file.size), read.durationSec ? formatDuration(read.durationSec) : null, read.sourceVersion]
               .filter(Boolean)
@@ -283,7 +300,7 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
             {odd && (
               <p id={`hint-${key}`} className="flex items-start gap-1.5 text-xs text-ink-dim">
                 <Icon name="warning" className="w-3.5 h-3.5 shrink-0 mt-px" />
-                {shape.hint}
+                {key === 'track' && loaded.outputFormat === 'm4a' ? M4A_TRACK_HINT : shape.hint}
               </p>
             )}
           </div>
@@ -345,12 +362,12 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
                 aria-describedby="output-format-hint"
                 className={FIELD}
               >
-                <option value="mp3">MP3, virker i Spotify</option>
+                <option value="mp3">MP3, sikrest i Spotify</option>
                 <option value="m4a">M4A, lyden røres ikke</option>
               </select>
               <p id="output-format-hint" className="text-xs text-ink-dim">
                 {converting
-                  ? 'MP3 er foreslået, fordi Spotifys lokale filer ikke tager M4A. Vælg M4A, hvis du vil beholde formatet.'
+                  ? 'MP3 er foreslået, fordi Spotify ikke lover, at M4A virker. Vælg M4A, hvis du vil beholde lyden, som den er.'
                   : 'Filen beholder sit format.'}
               </p>
             </div>
@@ -439,6 +456,11 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
           </span>
         </button>
         {busy && progress !== null && <ProgressBar label="Omkodning til MP3" value={progress} max={1} />}
+        {loaded.saved && !busy && (
+          <a href="#spotify" className="flex min-h-11 items-center justify-center text-sm font-medium text-brand underline underline-offset-4">
+            Næste skridt: læg den i Spotify
+          </a>
+        )}
       </div>
       <div ref={sentinelRef} aria-hidden="true" className="h-px !mt-0" />
 
@@ -459,6 +481,13 @@ export function TagEditor({ loaded, trackNumber, busy, pattern, onPatternChange,
           </Notice>
         )}
       </div>
+
+      {loaded.saved && (
+        <section id="spotify" aria-labelledby="spotify-title" className="scroll-mt-24 rounded-panel border border-line px-4 pt-4 text-sm text-ink-dim">
+          <h3 id="spotify-title" className="mb-1 font-display text-lg font-bold tracking-[-0.02em] text-ink">Læg den i Spotify</h3>
+          <SpotifyGuide />
+        </section>
+      )}
     </div>
   );
 }
