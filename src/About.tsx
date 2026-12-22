@@ -28,7 +28,7 @@ const NOTES: { title: string; body: string }[] = [
 const FAQ: { q: string; a: ReactNode }[] = [
   {
     q: 'Hvorfor foreslår Localify MP3 til M4A-filer?',
-    a: 'Spotify skriver ikke, om M4A virker som lokal fil, så MP3 er valgt på forhånd. MP3 kan afspilles overalt, men lyden kodes om, og det står der, før du gemmer. Vil du beholde lyden præcis som den er, vælger du M4A under “Gem som”.',
+    a: 'Spotify kan nogle steder afspille en M4A, men viser hverken cover eller navne fra den. Derfor er MP3 valgt på forhånd. MP3 kan afspilles overalt, men lyden kodes om, og det står der, før du gemmer. Vil du beholde lyden præcis som den er, vælger du M4A under “Gem som”.',
   },
   {
     q: 'Hvordan får jeg filerne ind i Spotify?',
