@@ -362,12 +362,12 @@ export function TagEditor({ loaded, trackNumber, trackCount, busy, pattern, onPa
                 aria-describedby="output-format-hint"
                 className={FIELD}
               >
-                <option value="mp3">MP3, sikrest i Spotify</option>
+                <option value="mp3">MP3, med cover og navne i Spotify</option>
                 <option value="m4a">M4A, lyden røres ikke</option>
               </select>
               <p id="output-format-hint" className="text-xs text-ink-dim">
                 {converting
-                  ? 'MP3 er foreslået, fordi Spotify ikke lover, at M4A virker. Vælg M4A, hvis du vil beholde lyden, som den er.'
+                  ? 'MP3 er foreslået, fordi Spotify ikke viser cover og navne fra en M4A. Vælg M4A, hvis du vil beholde lyden, som den er.'
                   : 'Filen beholder sit format.'}
               </p>
             </div>

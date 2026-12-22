@@ -92,8 +92,9 @@ originalens: er de identiske, er lyden bit for bit urørt.
 ## M4A til MP3
 
 [Spotifys side om lokale filer](https://support.spotify.com/dk-da/article/local-files/)
-skriver ikke, hvilke filtyper der virker. MP3 er det sikre valg, så M4A-filer
-gemmes som MP3 som standard, med mulighed for at beholde formatet.
+skriver ikke, hvilke filtyper der virker. Prøvet i Spotify i december 2026 kan
+en M4A godt afspilles, men uden cover og navne, og måske kun på Apples enheder.
+Derfor gemmes M4A-filer som MP3 som standard, med mulighed for at beholde formatet.
 
 Konverteringen kræver ingen ffmpeg og ingen server: browseren har allerede en
 AAC-dekoder — det er den der afspiller enhver `<audio>` — og `decodeAudioData`
