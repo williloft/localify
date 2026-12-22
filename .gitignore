@@ -5,6 +5,8 @@ dist/
 .vscode/
 .idea/
 .claude/
+.agents/
+skills-lock.json
 *.tsbuildinfo
 test/fixtures/*.mp3
 test/fixtures/*.m4a
